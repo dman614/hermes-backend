@@ -448,15 +448,38 @@ class Database:
         return dict(row)
 
     def upsert_parts(self, parts: list) -> int:
-        """Bulk upsert; returns count of rows written (inserted or updated)."""
-        n = 0
-        for part in parts:
-            try:
-                self.upsert_part(part)
-                n += 1
-            except Exception as exc:
-                log.warning("skip part %s: %s", part.get("part_number"), exc)
-        return n
+        """Bulk upsert in one connection (fast path for 1000s of rows)."""
+        if not parts:
+            return 0
+        with self.connect() as conn:
+            with conn.cursor() as cur:
+                cur.executemany(
+                    """
+                    INSERT INTO parts (part_number, description, category,
+                                       list_price, upc, supplier, unit)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    ON CONFLICT (supplier, part_number) DO UPDATE SET
+                        description = EXCLUDED.description,
+                        category = EXCLUDED.category,
+                        list_price = EXCLUDED.list_price,
+                        upc = EXCLUDED.upc,
+                        unit = EXCLUDED.unit,
+                        updated_at = now()
+                    """,
+                    [
+                        (
+                            p.get("part_number", ""),
+                            p.get("description", ""),
+                            p.get("category", "plumbing"),
+                            p.get("list_price", 0),
+                            p.get("upc"),
+                            p.get("supplier", ""),
+                            p.get("unit", "ea"),
+                        )
+                        for p in parts
+                    ],
+                )
+        return len(parts)
 
     def search_parts(self, query: str = "", category: str = "",
                      limit: int = 20) -> list:
