@@ -612,6 +612,14 @@ async def list_jobs(status: str = "", limit: int = 50):
     jobs = db.list_jobs(limit=limit, status=status)
     return {"jobs": jobs, "count": len(jobs), "database": db.available}
 
+@app.post("/api/jobs/{job_id}/phone")
+async def update_job_phone(job_id: int, phone: str):
+    """Correct a customer's phone number (SMS goes to this number)."""
+    ok = db.update_job(job_id, {"customer_phone": phone})
+    if not ok:
+        return {"success": False, "error": f"Job {job_id} not found"}
+    return {"success": True, "job_id": job_id, "customer_phone": phone}
+
 @app.post("/api/jobs/{job_id}/quotes")
 async def create_quote(job_id: int, parts_cost: float = 0):
     """Quote Generation Agent: build a quote for a captured job."""

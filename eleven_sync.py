@@ -100,21 +100,32 @@ def sync_new_conversations() -> dict:
             skipped += 1
             continue
 
+        # Real caller number from ElevenLabs call metadata (falls back to the
+        # transcript extraction, which sometimes records the literal word
+        # "phone" when the caller says "the number I'm calling from").
+        phone_meta = (data.get("metadata", {}) or {}).get("phone_call", {}) or {}
+        caller_number = phone_meta.get("external_number") or ""
+
         try:
             from main import CallMetadata, lead_agent
             meta = CallMetadata(
                 call_sid=conv_id,
-                from_phone=conv.get("metadata", {}).get("caller_number") or "phone",
+                from_phone=caller_number or "phone",
                 to_phone="+17789094293",
                 call_status="completed",
                 timestamp=datetime.now().isoformat(),
             )
             resp = lead_agent.process_transcript(text, meta)
 
+            extracted_phone = resp.job_details.customer_phone or ""
+            # "phone" / empty / "N/A" -> use the real caller number
+            if extracted_phone.lower() in ("phone", "n/a", "na", "") or not extracted_phone:
+                extracted_phone = caller_number
+
             job = db.create_job({
                 "job_ref": job_ref,
                 "customer_name": resp.job_details.customer_name,
-                "customer_phone": resp.job_details.customer_phone,
+                "customer_phone": extracted_phone,
                 "customer_address": resp.job_details.address,
                 "service_type": resp.job_details.service_type,
                 "urgency": resp.job_details.urgency,
