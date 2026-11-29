@@ -620,6 +620,24 @@ async def update_job_phone(job_id: int, phone: str):
         return {"success": False, "error": f"Job {job_id} not found"}
     return {"success": True, "job_id": job_id, "customer_phone": phone}
 
+@app.get("/api/parts/search")
+async def parts_search(q: str = "", category: str = "", limit: int = 20):
+    """Parts catalog search (Agent 2 tool): description or part number."""
+    results = db.search_parts(query=q, category=category, limit=limit)
+    return {"parts": results, "count": len(results)}
+
+@app.get("/api/parts/stats")
+async def parts_stats():
+    """Catalog size by category."""
+    return db.parts_stats()
+
+@app.post("/api/parts/import")
+async def parts_import_endpoint():
+    """Re-import bundled manufacturer price lists (upsert by part number)."""
+    import parts_import
+    result = parts_import.load_all()
+    return {"success": True, **result}
+
 @app.post("/api/jobs/{job_id}/quotes")
 async def create_quote(job_id: int, parts_cost: float = 0):
     """Quote Generation Agent: build a quote for a captured job."""

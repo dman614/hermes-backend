@@ -80,6 +80,19 @@ CREATE TABLE IF NOT EXISTS invoices (
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
     paid_at      TIMESTAMPTZ
 );
+
+CREATE TABLE IF NOT EXISTS parts (
+    id           SERIAL PRIMARY KEY,
+    part_number  TEXT NOT NULL,
+    description  TEXT NOT NULL,
+    category     TEXT NOT NULL DEFAULT 'plumbing', -- plumbing | electrical | hvac | fittings
+    list_price   NUMERIC(10,2) NOT NULL,
+    upc          TEXT,
+    supplier     TEXT NOT NULL,
+    unit         TEXT NOT NULL DEFAULT 'ea',        -- ea | per_100 | per_1000
+    updated_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (supplier, part_number)
+);
 """
 
 
@@ -390,6 +403,79 @@ class Database:
         with self.connect() as conn:
             cur = conn.execute("DELETE FROM jobs WHERE id = ANY(%s)", (ids,))
             return cur.rowcount
+
+    # ------------------------------------------------------------------
+    # Parts catalog (pricing data imported from manufacturers)
+    # ------------------------------------------------------------------
+    def upsert_part(self, part: dict) -> dict:
+        """Insert a part or update its price on conflict (supplier, part_number)."""
+        with self.connect() as conn:
+            row = conn.execute(
+                """
+                INSERT INTO parts (part_number, description, category,
+                                   list_price, upc, supplier, unit)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT (supplier, part_number) DO UPDATE SET
+                    description = EXCLUDED.description,
+                    category = EXCLUDED.category,
+                    list_price = EXCLUDED.list_price,
+                    upc = EXCLUDED.upc,
+                    unit = EXCLUDED.unit,
+                    updated_at = now()
+                RETURNING id, part_number, description, list_price, supplier
+                """,
+                (
+                    part.get("part_number"),
+                    part.get("description"),
+                    part.get("category", "plumbing"),
+                    part.get("list_price"),
+                    part.get("upc"),
+                    part.get("supplier"),
+                    part.get("unit", "ea"),
+                ),
+            ).fetchone()
+        return dict(row)
+
+    def upsert_parts(self, parts: list) -> int:
+        """Bulk upsert; returns count of rows written (inserted or updated)."""
+        n = 0
+        for part in parts:
+            try:
+                self.upsert_part(part)
+                n += 1
+            except Exception as exc:
+                log.warning("skip part %s: %s", part.get("part_number"), exc)
+        return n
+
+    def search_parts(self, query: str = "", category: str = "",
+                     limit: int = 20) -> list:
+        """Search the parts catalog by description or part number."""
+        sql = "SELECT * FROM parts"
+        where, params = [], []
+        if query.strip():
+            where.append("(description ILIKE %s OR part_number ILIKE %s)")
+            like = f"%{query.strip()}%"
+            params += [like, like]
+        if category.strip():
+            where.append("category = %s")
+            params.append(category)
+        if where:
+            sql += " WHERE " + " AND ".join(where)
+        sql += " ORDER BY description LIMIT %s"
+        params.append(limit)
+        with self.connect() as conn:
+            rows = conn.execute(sql, params).fetchall()
+        return [self._serialize(r) for r in rows]
+
+    def parts_stats(self) -> dict:
+        """Count of catalog parts by category + total."""
+        with self.connect() as conn:
+            rows = conn.execute(
+                "SELECT category, COUNT(*) AS n FROM parts GROUP BY category"
+            ).fetchall()
+        by_cat = {r["category"]: r["n"] for r in rows}
+        total = sum(by_cat.values())
+        return {"by_category": by_cat, "total": total}
 
 
 db = Database()
