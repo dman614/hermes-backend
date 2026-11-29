@@ -58,7 +58,20 @@ CREATE TABLE IF NOT EXISTS technicians (
     specialties  TEXT[] NOT NULL DEFAULT '{}',
     phone        TEXT,
     max_jobs_per_day INTEGER NOT NULL DEFAULT 3,
-    is_active    BOOLEAN NOT NULL DEFAULT TRUE
+    is_active    BOOLEAN NOT NULL DEFAULT TRUE,
+    pin          TEXT NOT NULL DEFAULT '0000'
+);
+
+-- live DBs already have technicians without `pin`; add if missing
+ALTER TABLE technicians ADD COLUMN IF NOT EXISTS pin TEXT NOT NULL DEFAULT '0000';
+
+CREATE TABLE IF NOT EXISTS time_entries (
+    id           SERIAL PRIMARY KEY,
+    technician_id INTEGER NOT NULL REFERENCES technicians(id),
+    job_id       INTEGER REFERENCES jobs(id),
+    kind         TEXT NOT NULL,            -- shift_start | shift_end | job_start | job_end
+    at           TIMESTAMPTZ NOT NULL DEFAULT now(),
+    note         TEXT
 );
 
 CREATE TABLE IF NOT EXISTS appointments (
@@ -553,6 +566,122 @@ class Database:
                 (quote_id,),
             ).fetchall()
         return [self._serialize(r) for r in rows]
+
+    # ------------------------------------------------------------------
+    # Technician app (time tracking)
+    # ------------------------------------------------------------------
+    def get_technician(self, tech_id: int) -> dict | None:
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM technicians WHERE id = %s", (tech_id,)
+            ).fetchone()
+        return self._serialize(row) if row else None
+
+    def get_technician_by_pin(self, pin: str) -> dict | None:
+        """Find an active technician by their sign-in PIN."""
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM technicians WHERE pin = %s AND is_active = TRUE",
+                (pin,),
+            ).fetchone()
+        return self._serialize(row) if row else None
+
+    def set_technician_pin(self, tech_id: int, pin: str) -> bool:
+        with self.connect() as conn:
+            cur = conn.execute("UPDATE technicians SET pin = %s WHERE id = %s",
+                               (pin, tech_id))
+            return cur.rowcount > 0
+
+    def add_time_entry(self, tech_id: int, kind: str,
+                       job_id: int | None = None, note: str = "") -> dict:
+        """Record shift/job clock-in or clock-out."""
+        with self.connect() as conn:
+            row = conn.execute(
+                """
+                INSERT INTO time_entries (technician_id, job_id, kind, at, note)
+                VALUES (%s, %s, %s, now(), %s)
+                RETURNING id, technician_id, job_id, kind, at
+                """,
+                (tech_id, job_id, kind, note or None),
+            ).fetchone()
+        return self._serialize(row)
+
+    def last_open_entry(self, tech_id: int, kind: str) -> dict | None:
+        """Most recent entry of a kind for a tech (unclosed shift/job)."""
+        with self.connect() as conn:
+            row = conn.execute(
+                """
+                SELECT * FROM time_entries
+                WHERE technician_id = %s AND kind = %s
+                ORDER BY at DESC LIMIT 1
+                """,
+                (tech_id, kind),
+            ).fetchone()
+        return self._serialize(row) if row else None
+
+    def day_entries(self, tech_id: int, day: str) -> list:
+        """All time entries for a tech on a date (YYYY-MM-DD, local)."""
+        with self.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT * FROM time_entries
+                WHERE technician_id = %s
+                  AND at::date = %s::date
+                ORDER BY at
+                """,
+                (tech_id, day),
+            ).fetchall()
+        return [self._serialize(r) for r in rows]
+
+    def day_summary(self, tech_id: int, day: str) -> dict:
+        """Shift + per-job totals in minutes for a tech/day."""
+        entries = self.day_entries(tech_id, day)
+        # group consecutive job_start/job_end pairs per job
+        shift_minutes = 0
+        per_job = {}  # job_id -> minutes
+        shift_open = None
+        job_opens = {}
+        for e in entries:
+            if e["kind"] == "shift_start":
+                shift_open = e["at"]
+            elif e["kind"] == "shift_end" and shift_open:
+                shift_minutes += _minutes_between(shift_open, e["at"])
+                shift_open = None
+            elif e["kind"] == "job_start":
+                job_opens[e["job_id"]] = e["at"]
+            elif e["kind"] == "job_end" and e["job_id"] in job_opens:
+                mins = _minutes_between(job_opens.pop(e["job_id"]), e["at"])
+                per_job[e["job_id"]] = per_job.get(e["job_id"], 0) + mins
+        return {
+            "date": day,
+            "shift_minutes": shift_minutes,
+            "job_minutes": per_job,
+            "entries": entries,
+        }
+
+    def jobs_for_technician(self, tech_id: int, limit: int = 30) -> list:
+        """Jobs assigned to a tech (scheduled or in-progress first)."""
+        with self.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT j.* FROM jobs j
+                WHERE j.technician_id = %s
+                ORDER BY (j.status IN ('scheduled','in_progress')) DESC,
+                         j.created_at DESC
+                LIMIT %s
+                """,
+                (tech_id, limit),
+            ).fetchall()
+        return [self._serialize(r) for r in rows]
+
+
+def _minutes_between(start, end) -> int:
+    """Whole minutes between two timestamps (0 if invalid/negative)."""
+    try:
+        delta = (end - start).total_seconds() / 60
+        return max(0, int(delta))
+    except Exception:
+        return 0
 
 
 db = Database()

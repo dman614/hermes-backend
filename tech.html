@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#131313">
+<title>Full Circle — Tech App</title>
+<style>
+  :root {
+    --bg: #131313; --card: #1c1c1c; --line: #2c2c2c;
+    --text: #f2f2f2; --muted: #9a9a9a;
+    --accent: #4f7df9; --ok: #2ecc71; --warn: #f39c12; --bad: #e74c3c;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, sans-serif;
+    min-height: 100vh; padding-bottom: 96px;
+  }
+  .topbar {
+    position: sticky; top: 0; z-index: 10;
+    background: var(--bg); border-bottom: 1px solid var(--line);
+    padding: 14px 16px calc(14px + env(safe-area-inset-top));
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .topbar .name { font-weight: 700; font-size: 17px; }
+  .topbar .logout { background: none; border: 1px solid var(--line); color: var(--muted);
+    border-radius: 8px; padding: 8px 14px; font-size: 13px; }
+  .wrap { max-width: 520px; margin: 0 auto; padding: 20px 16px; }
+
+  /* ---- shift card ---- */
+  .shift {
+    border-radius: 18px; padding: 22px 20px; margin-bottom: 18px;
+    background: var(--card); border: 1px solid var(--line);
+  }
+  .shift .t { font-size: 13px; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; }
+  .shift .big { font-size: 34px; font-weight: 800; margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
+  .shift .sub { font-size: 14px; color: var(--muted); }
+  .btn {
+    width: 100%; border: 0; border-radius: 14px; padding: 18px;
+    font-size: 17px; font-weight: 700; color: #fff; margin-top: 14px;
+    min-height: 56px;
+  }
+  .btn.start { background: var(--ok); }
+  .btn.end { background: var(--bad); }
+  .btn:active { filter: brightness(.85); }
+
+  /* ---- section headings ---- */
+  h2.sec {
+    font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase;
+    color: var(--muted); margin: 26px 4px 10px;
+  }
+
+  /* ---- job cards ---- */
+  .job {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 16px; padding: 18px; margin-bottom: 12px;
+  }
+  .job .row1 { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .job h3 { font-size: 17px; }
+  .pill { font-size: 11.5px; padding: 4px 10px; border-radius: 999px; font-weight: 600; }
+  .pill.scheduled { background: rgba(79,125,249,.15); color: var(--accent); }
+  .pill.doing { background: rgba(46,204,113,.15); color: var(--ok); }
+  .pill.done { background: rgba(154,154,154,.15); color: var(--muted); }
+  .job .meta { margin-top: 6px; font-size: 13.5px; color: var(--muted); line-height: 1.5; }
+  .job .desc { margin-top: 8px; font-size: 14px; color: var(--text); }
+  .job .timer { margin-top: 10px; font-size: 13px; color: var(--ok); font-weight: 600;
+    font-variant-numeric: tabular-nums; }
+  .job .tbtn { width: 100%; margin-top: 12px; padding: 14px; border: 0; border-radius: 12px;
+    font-size: 15px; font-weight: 700; color: #fff; min-height: 50px; }
+  .tbtn.on { background: var(--bad); }
+  .tbtn.off { background: var(--accent); }
+  .empty { color: var(--muted); text-align: center; padding: 30px 0; font-size: 14px; }
+
+  /* ---- PIN screen ---- */
+  .pinwrap { max-width: 380px; margin: 60px auto 0; padding: 0 20px; text-align: center; }
+  .pinwrap h1 { font-size: 22px; margin-bottom: 4px; }
+  .pinwrap p { color: var(--muted); font-size: 14px; margin-bottom: 30px; }
+  .dots { display: flex; justify-content: center; gap: 14px; margin-bottom: 28px; }
+  .dots span { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line); }
+  .dots span.on { background: var(--accent); border-color: var(--accent); }
+  .pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .pad button {
+    padding: 26px 0; font-size: 24px; font-weight: 600; color: var(--text);
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px; min-height: 72px;
+  }
+  .pad button:active { background: #2a2a2a; }
+  .err { color: var(--bad); font-size: 14px; margin-top: 18px; min-height: 20px; }
+</style>
+</head>
+<body>
+
+<!-- PIN screen -->
+<div id="pinScreen" class="pinwrap">
+  <h1>🔧 Full Circle</h1>
+  <p>Enter your 4-digit PIN</p>
+  <div class="dots" id="dots"></div>
+  <div class="pad" id="pad"></div>
+  <div class="err" id="pinErr"></div>
+</div>
+
+<!-- main app -->
+<div id="app" style="display:none">
+  <div class="topbar">
+    <span class="name" id="techName"></span>
+    <button class="logout" id="logout">Sign out</button>
+  </div>
+  <div class="wrap">
+    <div class="shift">
+      <div class="t">Today's shift</div>
+      <div class="big" id="shiftTime">00:00</div>
+      <div class="sub" id="shiftSub">Not clocked in</div>
+      <button class="btn start" id="shiftBtn">Start shift</button>
+    </div>
+
+    <h2 class="sec">My jobs</h2>
+    <div id="jobs"></div>
+
+    <h2 class="sec">Today's time</h2>
+    <div id="daySummary" class="job"><div class="meta" id="dayText">—</div></div>
+  </div>
+</div>
+
+<script>
+const API = "";
+let token = localStorage.getItem("tech_token") || "";
+let tech = null;
+let timerTick = 0, runningJob = null, shiftStartTs = null;
+
+/* ---------------- PIN pad ---------------- */
+(function buildPad() {
+  const dots = document.getElementById("dots");
+  for (let i = 0; i < 4; i++) dots.appendChild(document.createElement("span"));
+  const pad = document.getElementById("pad");
+  let pin = "";
+  const render = () => {
+    [...dots.children].forEach((s, i) => s.classList.toggle("on", i < pin.length));
+  };
+  const press = (v) => {
+    if (pin.length >= 4) return;
+    pin += v; render();
+    if (pin.length === 4) {
+      setTimeout(() => {
+        login(pin); pin = ""; render();
+      }, 120);
+    }
+  };
+  for (let i = 1; i <= 9; i++) {
+    const b = document.createElement("button"); b.textContent = i;
+    b.onclick = () => press(String(i)); pad.appendChild(b);
+  }
+  const c = document.createElement("button"); c.textContent = "C";
+  c.onclick = () => { pin = ""; render(); }; pad.appendChild(c);
+  const z = document.createElement("button"); z.textContent = 0;
+  z.onclick = () => press("0"); pad.appendChild(z);
+  const d = document.createElement("button"); d.textContent = "⌫";
+  d.onclick = () => { pin = pin.slice(0, -1); render(); }; pad.appendChild(d);
+})();
+
+async function login(pin) {
+  const r = await fetch(API + "/api/tech/login", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({pin}),
+  });
+  if (!r.ok) {
+    document.getElementById("pinErr").textContent = "Wrong PIN — try again";
+    return;
+  }
+  const d = await r.json();
+  token = d.token; tech = d.tech;
+  localStorage.setItem("tech_token", token);
+  document.getElementById("pinScreen").style.display = "none";
+  document.getElementById("app").style.display = "";
+  document.getElementById("techName").textContent = d.tech.name;
+  load();
+}
+
+document.getElementById("logout").onclick = () => {
+  localStorage.removeItem("tech_token");
+  location.reload();
+};
+
+/* ---------------- API helper ---------------- */
+async function j(url, opts) {
+  const r = await fetch(url, {
+    ...opts,
+    headers: {...(opts?.headers||{}), Authorization: "Bearer " + token},
+  });
+  if (r.status === 401) { localStorage.removeItem("tech_token"); location.reload(); throw new Error("unauth"); }
+  return r.json();
+}
+
+/* ---------------- formatting ---------------- */
+function fmtClock(iso) {
+  return new Date(iso).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
+}
+function fmtDur(min) {
+  if (!min) return "0 min";
+  const h = Math.floor(min / 60), m = min % 60;
+  return h ? `${h}h ${m}m` : `${m} min`;
+}
+
+/* ---------------- main load ---------------- */
+async function load() {
+  const d = await j(API + "/api/tech/me");
+  const today = new Date();
+  const startTs = d.summary.entries.find(e => e.kind === "shift_start");
+  const endTs = d.summary.entries.find(e => e.kind === "shift_end");
+  shiftStartTs = startTs ? new Date(startTs.at).getTime() : null;
+  const shiftOpen = d.shift_open;
+
+  // shift clock button + live timer
+  const btn = document.getElementById("shiftBtn");
+  btn.className = "btn " + (shiftOpen ? "end" : "start");
+  btn.textContent = shiftOpen ? "End shift" : "Start shift";
+  btn.onclick = async () => {
+    await j(API + "/api/tech/clock", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({kind: shiftOpen ? "shift_end" : "shift_start"}),
+    });
+    load();
+  };
+  document.getElementById("shiftSub").textContent =
+    shiftOpen ? "Clocked in — running since " + fmtClock(startTs.at) : "Not clocked in";
+  timerTick = 0;
+
+  // jobs
+  const jobs = document.getElementById("jobs");
+  jobs.innerHTML = "";
+  if (!d.jobs.length) {
+    jobs.innerHTML = `<div class="empty">No jobs assigned yet.</div>`;
+  }
+  let activeJobStart = null, activeJobId = null;
+  for (const job of d.jobs) {
+    const card = document.createElement("div"); card.className = "job";
+    const doing = job.status === "in_progress";
+    const statusPill = doing ? `<span class="pill doing">working</span>`
+      : (job.status === "scheduled" ? `<span class="pill scheduled">up next</span>` : `<span class="pill done">${job.status}</span>`);
+    const mins = (d.summary.job_minutes || {})[job.id] || 0;
+    card.innerHTML = `
+      <div class="row1"><h3>${job.customer_name || "Client"}</h3>${statusPill}</div>
+      <div class="meta">${job.customer_address || ""} · ${job.service_type || ""}<br>
+        ${job.customer_phone ? "📞 " + job.customer_phone : ""}</div>
+      ${job.problem_description ? `<div class="desc">${job.problem_description}</div>` : ""}
+      <div class="timer">job time today: <b>${fmtDur(mins)}</b></div>
+      <button class="tbtn ${doing ? "on" : "off"}" data-job="${job.id}">${doing ? "■ Stop job timer" : "▶ Start job timer"}</button>`;
+    card.querySelector(".tbtn").onclick = async (e) => {
+      const bid = +e.target.dataset.job;
+      await j(API + "/api/tech/clock", {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({kind: doing ? "job_end" : "job_start", job_id: bid}),
+      });
+      load();
+    };
+    if (doing) { activeJobId = job.id; }
+    jobs.appendChild(card);
+  }
+
+  // day summary text
+  const dayText = document.getElementById("dayText");
+  const shiftMins = d.summary.shift_minutes || 0;
+  const jobMins = Object.values(d.summary.job_minutes || {}).reduce((a, b) => a + b, 0);
+  dayText.textContent = `Shift: ${fmtDur(shiftMins)} · On jobs: ${fmtDur(jobMins)} · Other (drive/setup): ${fmtDur(shiftMins - jobMins)}`;
+}
+
+/* live elapsed clock on the shift card */
+setInterval(() => {
+  if (!shiftStartTs) return;
+  const el = document.getElementById("shiftTime");
+  const mins = Math.floor((Date.now() - shiftStartTs) / 60000);
+  const h = Math.floor(mins / 60), m = mins % 60;
+  const pad = n => String(n).padStart(2, "0");
+  el.textContent = `${pad(h)}:${pad(m)}`;
+}, 1000);
+
+/* session restore */
+if (token) {
+  fetch(API + "/api/tech/me", {headers: {Authorization: "Bearer " + token}})
+    .then(r => {
+      if (!r.ok) throw 0;
+      return r.json();
+    }).then(d => {
+      tech = d.tech;
+      document.getElementById("pinScreen").style.display = "none";
+      document.getElementById("app").style.display = "";
+      document.getElementById("techName").textContent = d.tech.name;
+      load();
+    }).catch(() => {
+      localStorage.removeItem("tech_token"); token = "";
+    });
+}
+</script>
+</body>
+</html>

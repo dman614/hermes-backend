@@ -94,7 +94,8 @@ def clear_session_cookie(response: Response) -> Response:
     return response
 
 
-# Paths that must remain public (Twilio webhooks, health, login itself).
+# Paths that must remain public (Twilio webhooks, health, login itself,
+# technician app - which has its own PIN auth).
 PUBLIC_PREFIXES = (
     "/webhook/",
     "/api/calls/incoming",
@@ -103,6 +104,8 @@ PUBLIC_PREFIXES = (
     "/static/",
     "/login",
     "/api/auth/login",
+    "/tech",              # technician app page
+    "/api/tech/",         # technician API (PIN-token auth, not owner cookie)
 )
 
 

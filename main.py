@@ -691,6 +691,14 @@ async def add_tech(name: str, specialties: str = "", phone: str = ""):
     })
     return {"success": True, "technician": tech}
 
+@app.post("/api/technicians/{tech_id}/pin")
+async def set_pin(tech_id: int, pin: str):
+    """Set a technician's app PIN (4 digits)."""
+    if not pin.isdigit() or len(pin) < 4:
+        return {"success": False, "error": "PIN must be 4+ digits"}
+    ok = db.set_technician_pin(tech_id, pin)
+    return {"success": ok, "technician_id": tech_id}
+
 @app.post("/api/jobs/{job_id}/schedule")
 async def book_job(job_id: int, when: str = "", technician_id: int = 0):
     """Scheduling Agent: book the best available tech for the job."""
@@ -781,6 +789,102 @@ async def delete_jobs_endpoint(job_id: int):
     """Delete a single job by id (dashboard housekeeping)."""
     deleted = db.delete_jobs([job_id])
     return {"deleted": deleted}
+
+# ---------------------------------------------------------------------------
+# Technician app (mobile time tracking). PIN auth, separate from owner auth.
+# ---------------------------------------------------------------------------
+
+@app.get("/tech")
+async def tech_page():
+    """Phone-first app for service techs (static page, PIN-gated below)."""
+    return FileResponse("tech.html")
+
+class TechLoginBody(BaseModel):
+    pin: str
+
+@app.post("/api/tech/login")
+async def tech_login(body: TechLoginBody):
+    """Verify a tech's PIN; return a signed tech token (24h)."""
+    tech = db.get_technician_by_pin(body.pin.strip())
+    if not tech:
+        return Response(content=json.dumps({"detail": "Wrong PIN"}),
+                        status_code=401, media_type="application/json")
+
+    import hashlib as _hl, hmac as _hm, time as _t
+    payload = f"{tech['id']}.{int(_t.time()) + 86400}"
+    sig = _hm.new(auth._secret(), payload.encode(), _hl.sha256).hexdigest()
+    return {"ok": True, "tech": {"id": tech["id"], "name": tech["name"]},
+            "token": f"{payload}.{sig}"}
+
+def _tech_from_token(request: Request) -> dict | None:
+    """Resolve a tech from the Authorization bearer token."""
+    import hashlib as _hl, hmac as _hm, time as _t
+    authz = request.headers.get("Authorization", "")
+    if not authz.startswith("Bearer "):
+        return None
+    token = authz[7:].strip()
+    try:
+        tid, exp, sig = token.split(".")
+        if int(exp) < _t.time():
+            return None
+        payload = f"{tid}.{exp}"
+        if not _hm.compare_digest(
+                sig, _hm.new(auth._secret(), payload.encode(), _hl.sha256).hexdigest()):
+            return None
+        tech = db.get_technician(int(tid))
+        return tech if tech and tech.get("is_active") else None
+    except Exception:
+        return None
+
+@app.get("/api/tech/me")
+async def tech_me(request: Request):
+    """Current tech + today's summary (shift status, job times)."""
+    tech = _tech_from_token(request)
+    if not tech:
+        return Response(content=json.dumps({"detail": "Not authenticated"}),
+                        status_code=401, media_type="application/json")
+    today = datetime.now().date().isoformat()
+    summary = db.day_summary(tech["id"], today)
+    jobs = db.jobs_for_technician(tech["id"])
+    return {
+        "tech": {"id": tech["id"], "name": tech["name"]},
+        "summary": summary,
+        "jobs": jobs,
+        "shift_open": bool(summary["entries"]
+                          and summary["entries"][-1]["kind"] == "shift_start"),
+    }
+
+class ClockBody(BaseModel):
+    kind: str                     # shift_start | shift_end | job_start | job_end
+    job_id: int | None = None
+    note: str = ""
+
+@app.post("/api/tech/clock")
+async def tech_clock(request: Request, body: ClockBody):
+    """Clock in/out of shift or a specific job."""
+    tech = _tech_from_token(request)
+    if not tech:
+        return Response(content=json.dumps({"detail": "Not authenticated"}),
+                        status_code=401, media_type="application/json")
+    if body.kind not in ("shift_start", "shift_end", "job_start", "job_end"):
+        return {"success": False, "error": f"unknown kind: {body.kind}"}
+    if body.kind in ("job_start", "job_end") and not body.job_id:
+        return {"success": False, "error": "job_id required"}
+
+    entry = db.add_time_entry(tech["id"], body.kind,
+                              job_id=body.job_id, note=body.note)
+    if body.kind == "job_start" and body.job_id:
+        db.update_job(int(body.job_id), {"status": "in_progress"})
+    return {"success": True, "entry": entry}
+
+@app.get("/api/tech/summary/{day}")
+async def tech_summary_day(request: Request, day: str):
+    """Time summary for a tech on a specific day (YYYY-MM-DD)."""
+    tech = _tech_from_token(request)
+    if not tech:
+        return Response(content=json.dumps({"detail": "Not authenticated"}),
+                        status_code=401, media_type="application/json")
+    return db.day_summary(tech["id"], day)
 
 # ---------------------------------------------------------------------------
 # Run
