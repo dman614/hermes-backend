@@ -846,12 +846,15 @@ async def tech_me(request: Request):
     today = datetime.now().date().isoformat()
     summary = db.day_summary(tech["id"], today)
     jobs = db.jobs_for_technician(tech["id"])
+    # Shift is open iff there are more shift_starts than shift_ends today.
+    # (Job start/stop entries interleave, so "last entry" is the wrong test.)
+    kinds = [e["kind"] for e in summary["entries"]]
+    shift_open = kinds.count("shift_start") > kinds.count("shift_end")
     return {
         "tech": {"id": tech["id"], "name": tech["name"]},
         "summary": summary,
         "jobs": jobs,
-        "shift_open": bool(summary["entries"]
-                          and summary["entries"][-1]["kind"] == "shift_start"),
+        "shift_open": shift_open,
     }
 
 class ClockBody(BaseModel):
@@ -875,6 +878,10 @@ async def tech_clock(request: Request, body: ClockBody):
                               job_id=body.job_id, note=body.note)
     if body.kind == "job_start" and body.job_id:
         db.update_job(int(body.job_id), {"status": "in_progress"})
+    elif body.kind == "job_end" and body.job_id:
+        # Timer stopped -> job is no longer being worked; back to scheduled
+        # (not 'done' - completion is decided by the owner/invoice step).
+        db.update_job(int(body.job_id), {"status": "scheduled"})
     return {"success": True, "entry": entry}
 
 @app.get("/api/tech/summary/{day}")
