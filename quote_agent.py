@@ -9,6 +9,7 @@ owner approval flow (draft -> approved -> sent, or rejected).
 import logging
 
 from db import db
+from sms import send_quote_notice
 
 log = logging.getLogger("hermes.quote")
 
@@ -104,7 +105,15 @@ def set_quote_status(quote_id: int, status: str) -> dict:
         raise ValueError(f"Invalid quote status: {status}")
     ok = db.update_quote_status(quote_id, status)
     quote = db.get_quote(quote_id)
+    sms = {"sent": False, "error": "no customer phone"}
     if ok and quote:
         db.update_job(quote["job_id"], {"status": "quote_sent" if status == "sent"
                                         else "incoming"})
-    return {"quote_id": quote_id, "status": status, "updated": ok, "quote": quote}
+        if status == "sent":
+            job = db.get_job(quote["job_id"])
+            sms = send_quote_notice(
+                (job or {}).get("customer_phone"), quote_id,
+                float(quote.get("total") or 0),
+                (job or {}).get("service_type") or "")
+    return {"quote_id": quote_id, "status": status, "updated": ok,
+            "quote": quote, "customer_sms": sms}

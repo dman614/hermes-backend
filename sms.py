@@ -67,6 +67,16 @@ def send_customer_confirmation(phone: str | None, tech_name: str, when: str) -> 
     return send_sms(phone, body)
 
 
+def send_quote_notice(phone: str | None, quote_id: int, amount: float,
+                      service_type: str = "") -> dict:
+    """Tell the customer their quote is ready when the owner sends it."""
+    service = f" ({service_type})" if service_type else ""
+    body = (f"Comox Valley Home Services: your quote#{quote_id}{service} is "
+            f"ready for ${amount:.2f}. We'll be in touch to book the work, "
+            f"or call us back on this line. Reply STOP to opt out.")
+    return send_sms(phone, body)
+
+
 def send_technician_job_card(phone: str | None, tech_name: str, job_ref: str | None,
                              service_type: str, address: str, when: str) -> dict:
     body = (f"New job card for {tech_name}: {service_type} at {address} "
