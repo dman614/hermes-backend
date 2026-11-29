@@ -124,6 +124,86 @@ def parse_ipex(path: str, category: str = "electrical", unit: str = "ea") -> lis
     return parts
 
 
+def parse_alltemp(path: str) -> list:
+    """Acme (via ALLTEMP Canada) heating controls: catalog, desc, list price."""
+    from openpyxl import load_workbook
+    wb = load_workbook(path, read_only=True, data_only=True)
+    ws = wb[wb.sheetnames[0]]
+    parts = []
+    for row in ws.iter_rows(values_only=True):
+        if not row or len(row) < 4:
+            continue
+        cat = str(row[2] or "").strip()
+        desc = " ".join(str(x or "").strip() for x in row[3:5]).strip()
+        price = _clean_num(row[5]) if len(row) > 5 else None
+        if not cat or not desc or price is None:
+            continue
+        parts.append({
+            "part_number": cat,
+            "description": desc[:160],
+            "category": "hvac",
+            "list_price": round(price, 2),
+            "upc": "",
+            "supplier": "Acme",
+            "unit": "ea",
+        })
+    return parts
+
+
+def parse_unico(path: str) -> list:
+    """Unico HVAC price book flat file: part#, desc, list price."""
+    from openpyxl import load_workbook
+    wb = load_workbook(path, read_only=True, data_only=True)
+    ws = wb[wb.sheetnames[0]]
+    parts = []
+    for row in ws.iter_rows(values_only=True):
+        if not row or not row[0] or row[0] == "Part Number":
+            continue
+        pn = str(row[0]).strip()
+        desc = str(row[1] or "").strip()
+        price = _clean_num(row[5]) if len(row) > 5 else None
+        if not pn or not desc or price is None:
+            continue
+        parts.append({
+            "part_number": pn,
+            "description": desc,
+            "category": "hvac",
+            "list_price": round(price, 2),
+            "upc": "",
+            "supplier": "Unico",
+            "unit": "ea",
+        })
+    return parts
+
+
+def parse_fieldcontrols(path: str) -> list:
+    """Field Controls: sectioned MAP pricing (part#, model, desc, price)."""
+    from openpyxl import load_workbook
+    wb = load_workbook(path, read_only=True, data_only=True)
+    ws = wb[wb.sheetnames[0]]
+    parts = []
+    for row in ws.iter_rows(values_only=True):
+        if not row or len(row) < 4:
+            continue
+        first = str(row[0] or "").strip()
+        if not first or first == "PART #":
+            continue
+        desc = str(row[2] or "").strip()
+        price = _clean_num(row[3])
+        if price is None:
+            continue
+        parts.append({
+            "part_number": first,
+            "description": desc[:160],
+            "category": "hvac",
+            "list_price": round(price, 2),
+            "upc": "",
+            "supplier": "Field Controls",
+            "unit": "ea",
+        })
+    return parts
+
+
 # ---------------------------------------------------------------------------
 # Orchestration
 # ---------------------------------------------------------------------------
@@ -136,6 +216,9 @@ def load_all() -> dict:
         ("Apollo copper press fittings", os.path.join(DATA_DIR, "apollo.xlsx"), parse_apollo),
         ("IPEX rigid conduit",        os.path.join(DATA_DIR, "ipex_conduit.xlsx"), parse_ipex),
         ("IPEX INEXO boxes",          os.path.join(DATA_DIR, "ipex_inexo.xlsx"), parse_ipex),
+        ("Acme heating controls",     os.path.join(DATA_DIR, "alltemp.xlsx"),  parse_alltemp),
+        ("Unico HVAC price book",     os.path.join(DATA_DIR, "unico.xlsx"),    parse_unico),
+        ("Field Controls",            os.path.join(DATA_DIR, "fieldcontrols.xlsx"), parse_fieldcontrols),
     ]
     for name, path, parser in jobs:
         if not os.path.exists(path):

@@ -639,18 +639,30 @@ async def parts_import_endpoint():
     return {"success": True, **result}
 
 @app.post("/api/jobs/{job_id}/quotes")
-async def create_quote(job_id: int, parts_cost: float = 0):
-    """Quote Generation Agent: build a quote for a captured job."""
+async def create_quote(job_id: int, parts_cost: float = 0, parts: str = "",
+                       qty: str = ""):
+    """Quote Generation Agent: build a quote for a captured job.
+
+    parts: comma-separated catalog part ids ("3,17,42"), qty: matching
+    comma-separated quantities; catalog prices are frozen into line items.
+    """
+    part_ids = [int(p) for p in parts.split(",") if p.strip().isdigit()]
+    quantities = ([int(x) for x in qty.split(",") if x.strip().isdigit()]
+                  if qty else [])
     try:
-        quote = generate_quote(job_id, parts_cost=parts_cost)
+        quote = generate_quote(job_id, parts_cost=parts_cost,
+                               part_ids=part_ids or None,
+                               quantities=quantities or None)
         return {"success": True, "quote": quote}
     except ValueError as exc:
         return {"success": False, "error": str(exc)}
 
 @app.get("/api/jobs/{job_id}/quotes")
 async def get_quotes(job_id: int):
-    """List quotes for a job."""
+    """List quotes for a job (each with its parts line items)."""
     quotes = db.get_quotes_for_job(job_id)
+    for q in quotes:
+        q["parts"] = db.get_quote_lines(q["id"])
     return {"job_id": job_id, "quotes": quotes, "count": len(quotes)}
 
 @app.post("/api/quotes/{quote_id}/status")

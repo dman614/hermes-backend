@@ -93,6 +93,17 @@ CREATE TABLE IF NOT EXISTS parts (
     updated_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
     UNIQUE (supplier, part_number)
 );
+
+CREATE TABLE IF NOT EXISTS quote_lines (
+    id           SERIAL PRIMARY KEY,
+    quote_id     INTEGER NOT NULL REFERENCES quotes(id) ON DELETE CASCADE,
+    part_id      INTEGER REFERENCES parts(id),
+    part_number  TEXT,
+    description  TEXT,
+    qty          INTEGER NOT NULL DEFAULT 1,
+    unit_price   NUMERIC(10,2) NOT NULL DEFAULT 0,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 """
 
 
@@ -476,6 +487,49 @@ class Database:
         by_cat = {r["category"]: r["n"] for r in rows}
         total = sum(by_cat.values())
         return {"by_category": by_cat, "total": total}
+
+    def get_parts_by_ids(self, part_ids: list) -> list:
+        """Fetch catalog rows for the given part ids."""
+        if not part_ids:
+            return []
+        with self.connect() as conn:
+            ids = [int(i) for i in part_ids if str(i).strip().isdigit()]
+            if not ids:
+                return []
+            rows = conn.execute(
+                "SELECT * FROM parts WHERE id = ANY(%s)", (ids,)
+            ).fetchall()
+        return [self._serialize(r) for r in rows]
+
+    def add_quote_line(self, quote_id: int, part: dict, qty: int = 1) -> dict:
+        """Record a quoted part line (price frozen at quote time)."""
+        with self.connect() as conn:
+            row = conn.execute(
+                """
+                INSERT INTO quote_lines (quote_id, part_id, part_number,
+                                         description, qty, unit_price)
+                VALUES (%s, %s, %s, %s, %s, %s)
+                RETURNING id, part_number, description, qty, unit_price
+                """,
+                (
+                    quote_id,
+                    part.get("id"),
+                    part.get("part_number", ""),
+                    part.get("description", ""),
+                    qty,
+                    part.get("list_price", 0),
+                ),
+            ).fetchone()
+        return self._serialize(row)
+
+    def get_quote_lines(self, quote_id: int) -> list:
+        """Line items on a quote (parts with frozen prices)."""
+        with self.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM quote_lines WHERE quote_id = %s ORDER BY id",
+                (quote_id,),
+            ).fetchall()
+        return [self._serialize(r) for r in rows]
 
 
 db = Database()

@@ -40,6 +40,23 @@
               border-left:3px solid var(--accent); border-radius:6px;
               color:var(--text); font-size:13.5px; font-weight:600; }
   .time-row span { margin-right:16px; }
+  .parts-panel { margin-top:10px; border:1px solid var(--line); border-radius:10px;
+                 padding:12px; background:var(--card); font-size:13px; }
+  .pp-search { display:flex; gap:8px; margin-bottom:10px; }
+  .pp-search input { flex:1; padding:8px 10px; border:1px solid var(--line);
+                     border-radius:6px; background:var(--bg); color:var(--text);
+                     font-size:13px; }
+  .pp-search button, .pp-actions button { padding:8px 12px; border:0; border-radius:6px;
+                     background:var(--accent); color:#fff; font-size:13px; cursor:pointer; }
+  .pp-actions { display:flex; gap:8px; margin-top:10px; }
+  .pp-actions .ghost { background:transparent; border:1px solid var(--line); color:var(--text); }
+  .pp-hit, .pp-line { display:flex; justify-content:space-between; gap:10px;
+                     padding:6px 4px; border-bottom:1px solid var(--line); }
+  .pp-right { white-space:nowrap; }
+  .pp-right button { padding:2px 8px; margin-left:4px; border:1px solid var(--line);
+                     background:transparent; color:var(--text); border-radius:4px; cursor:pointer; }
+  .pp-total { font-weight:700; padding-top:8px; text-align:right; }
+  .pp-note { color:var(--muted); padding:8px 0; }
   .db { display:inline-block; width:8px; height:8px; border-radius:50%;
         background:var(--ok); vertical-align:middle; margin-right:6px; }
   .db.off { background:var(--bad); }
@@ -133,14 +150,94 @@ async function load() {
   }
 }
 
+function quotePartsPanel(jobId) {
+  // small inline picker: search catalog, add lines, then generate
+  const panel = document.createElement("div");
+  panel.className = "parts-panel";
+  panel.innerHTML = `
+    <div class="pp-search">
+      <input placeholder="Search parts (e.g. coupling, ABS, elbow)…" id="pp-q">
+      <button id="pp-go">Search</button>
+    </div>
+    <div class="pp-results" id="pp-results"></div>
+    <div class="pp-selected" id="pp-selected"></div>
+    <div class="pp-actions">
+      <button id="pp-make">Generate quote with selected parts</button>
+      <button id="pp-skip" class="ghost">Skip parts ($0)</button>
+    </div>`;
+  const sel = new Map(); // part_id -> {part, qty}
+
+  function paint() {
+    const box = panel.querySelector("#pp-selected");
+    if (!sel.size) { box.innerHTML = `<div class="pp-note">No parts selected — quote will use $0 parts.</div>`; return; }
+    box.innerHTML = "";
+    let total = 0;
+    for (const {part, qty} of sel.values()) {
+      const sub = qty * part.list_price; total += sub;
+      const row = document.createElement("div"); row.className = "pp-line";
+      row.innerHTML = `<span>${part.description.slice(0, 48)}</span>
+        <span class="pp-right">×${qty} — $${sub.toFixed(2)}
+          <button data-id="${part.id}" class="pp-plus">+</button>
+          <button data-id="${part.id}" class="pp-minus">−</button></span>`;
+      box.appendChild(row);
+    }
+    const tot = document.createElement("div"); tot.className = "pp-total";
+    tot.textContent = `Parts total: $${total.toFixed(2)}`; box.appendChild(tot);
+    box.querySelectorAll(".pp-plus").forEach(b => b.onclick = () => {
+      const e = sel.get(+b.dataset.id); e.qty++; sel.set(+b.dataset.id, e); paint(); });
+    box.querySelectorAll(".pp-minus").forEach(b => b.onclick = () => {
+      const e = sel.get(+b.dataset.id); if (--e.qty < 1) sel.delete(+b.dataset.id); paint(); });
+  }
+
+  function search() {
+    const q = panel.querySelector("#pp-q").value.trim();
+    const box = panel.querySelector("#pp-results");
+    box.innerHTML = "Searching…";
+    j(`${API}/api/parts/search?q=${encodeURIComponent(q)}&limit=8`)
+      .then(d => {
+        box.innerHTML = "";
+        if (!d.parts.length) { box.innerHTML = `<div class="pp-note">No parts found for “${q}” — try plumbing/electrical terms.</div>`; return; }
+        for (const p of d.parts) {
+          const row = document.createElement("div"); row.className = "pp-hit";
+          row.innerHTML = `<span>${p.supplier} ${p.part_number} — ${p.description.slice(0, 54)}</span>
+            <span class="pp-right">$${p.list_price}
+              <button data-id="${p.id}">Select</button></span>`;
+          row.querySelector("button").onclick = () => {
+            if (!sel.has(p.id)) sel.set(p.id, {part: p, qty: 1});
+            paint();
+          };
+          box.appendChild(row);
+        }
+      }).catch(() => { box.innerHTML = `<div class="pp-note">Search failed.</div>`; });
+  }
+
+  panel.querySelector("#pp-go").onclick = search;
+  panel.querySelector("#pp-q").addEventListener("keydown", e => { if (e.key === "Enter") search(); });
+  panel.querySelector("#pp-skip").onclick = async () => {
+    const r = await j(`${API}/api/jobs/${jobId}/quotes`, { method: "POST" });
+    alert(r.success ? `Quote ready: $${r.quote.breakdown.total_with_tax} (no parts)` : r.error);
+    load();
+  };
+  panel.querySelector("#pp-make").onclick = async () => {
+    const ids = [...sel.keys()].join(",");
+    const qty = [...sel.values()].map(v => v.qty).join(",");
+    const r = await j(`${API}/api/jobs/${jobId}/quotes?parts=${ids}&qty=${qty}`, { method: "POST" });
+    if (r.success) {
+      const lines = r.quote.parts.map(l => `  ${l.qty}× ${l.part_number} $${l.unit_price}`).join("\n");
+      alert(`Quote ready: $${r.quote.breakdown.total_with_tax}\nParts:\n${lines || "  (none)"}`);
+    } else alert(r.error);
+    load();
+  };
+  return panel;
+}
+
 function wireActions(card, job) {
   const el = card.querySelector(".actions");
   const btns = [];
   if (job.status === "incoming") {
     btns.push(['Generate quote', async () => {
-      const r = await j(`${API}/api/jobs/${job.id}/quotes`, { method:"POST" });
-      alert(r.success ? `Quote ready: $${r.quote.breakdown.total_with_tax}` : r.error);
-      load();
+      const panel = quotePartsPanel(job.id);
+      el.replaceChildren(panel);
     }]);
   }
   const hasQuote = job.quote_amount != null;

@@ -62,17 +62,39 @@ def calculate_total_cost(service_type: str, problem_description: str,
     }
 
 
-def generate_quote(job_id: int, parts_cost: float = 0.0) -> dict:
-    """Generate a quote for a job, informed by pricing history from the DB."""
+def generate_quote(job_id: int, parts_cost: float = 0.0,
+                   part_ids: list | None = None,
+                   quantities: list | None = None) -> dict:
+    """Generate a quote for a job, informed by pricing history + parts catalog.
+
+    part_ids: catalog part ids to include; each line's list price is frozen
+    at quote time (quantities optional, default 1 each). Supplying parts
+    overrides a manually-passed parts_cost.
+    """
     job = db.get_job(job_id)
     if not job:
         raise ValueError(f"Job {job_id} not found")
+
+    # Resolve catalog parts -> line items with frozen prices
+    lines, parts_total = [], 0.0
+    if part_ids:
+        quantities = quantities or [1] * len(part_ids)
+        catalog = db.get_parts_by_ids(part_ids)
+        by_id = {p["id"]: p for p in catalog}
+        for pid, qty in zip(part_ids, quantities):
+            p = by_id.get(int(pid))
+            if not p:
+                continue
+            qty = max(1, int(qty or 1))
+            lines.append({**p, "_qty": qty})
+            parts_total += float(p["list_price"]) * qty
+    effective_parts_cost = round(parts_total, 2) if part_ids else parts_cost
 
     history = db.pricing_history(job.get("service_type") or "")
     costs = calculate_total_cost(
         job.get("service_type") or "unknown",
         job.get("problem_description") or "",
-        parts_cost,
+        effective_parts_cost,
     )
 
     quote_row = db.create_quote({
@@ -84,8 +106,11 @@ def generate_quote(job_id: int, parts_cost: float = 0.0) -> dict:
         "total": costs["total_with_tax"],
         "status": "draft",
     })
+    for line in lines:
+        db.add_quote_line(quote_row["id"], line, qty=line["_qty"])
     db.update_job(job_id, {"quote_amount": costs["total_with_tax"]})
 
+    quote_lines = db.get_quote_lines(quote_row["id"])
     return {
         "quote_id": quote_row["id"],
         "job_id": job_id,
@@ -93,6 +118,7 @@ def generate_quote(job_id: int, parts_cost: float = 0.0) -> dict:
         "service_type": job.get("service_type"),
         "urgency": job.get("urgency"),
         "breakdown": costs,
+        "parts": quote_lines,
         "pricing_history": history,
         "status": "draft",
         "next_step": "Owner approval required before sending to customer",
