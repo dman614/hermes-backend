@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in — Comox Valley Home Services</title>
+<style>
+  :root {
+    --bg: #0f1219; --card: #171b26; --line: #2a3242;
+    --text: #e6eaf2; --muted: #8b95a9; --accent: #4f7df9;
+    --ok: #2ecc71; --bad: #e74c3c;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, sans-serif;
+    min-height: 100vh; display: flex; align-items: center; justify-content: center;
+  }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 36px 32px; width: 340px; box-shadow: 0 12px 40px rgba(0,0,0,.4);
+  }
+  h1 { font-size: 19px; margin-bottom: 4px; }
+  p.sub { color: var(--muted); font-size: 13px; margin-bottom: 24px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  input {
+    width: 100%; padding: 11px 13px; font-size: 15px; color: var(--text);
+    background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+    margin-bottom: 18px; outline: none;
+  }
+  input:focus { border-color: var(--accent); }
+  button {
+    width: 100%; padding: 12px; font-size: 15px; font-weight: 600;
+    background: var(--accent); color: #fff; border: 0; border-radius: 8px; cursor: pointer;
+  }
+  button:disabled { opacity: .6; cursor: wait; }
+  .err { color: var(--bad); font-size: 13px; margin-top: 12px; min-height: 18px; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>🛠️ Comox Valley Home Services</h1>
+    <p class="sub">Owner dashboard — sign in to continue</p>
+    <form id="login">
+      <label for="pw">Password</label>
+      <input type="password" id="pw" autofocus autocomplete="current-password" required>
+      <button type="submit" id="go">Sign in</button>
+      <div class="err" id="err"></div>
+    </form>
+  </div>
+<script>
+const form = document.getElementById("login");
+const err = document.getElementById("err");
+const go = document.getElementById("go");
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  err.textContent = ""; go.disabled = true; go.textContent = "Signing in…";
+  try {
+    const r = await fetch("/api/auth/login", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({password: document.getElementById("pw").value}),
+    });
+    if (r.ok) { location.href = "/dashboard"; return; }
+    const d = await r.json().catch(() => ({}));
+    err.textContent = d.detail || "Wrong password";
+  } catch {
+    err.textContent = "Network error — try again";
+  }
+  go.disabled = false; go.textContent = "Sign in";
+});
+</script>
+</body>
+</html>

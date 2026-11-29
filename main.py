@@ -26,6 +26,7 @@ from billing_agent import generate_invoice, record_payment, run_followups, find_
 from invoice_view import render_invoice_html
 from voice_bridge import register_end_callback, handle_twilio_stream
 from eleven_sync import sync_new_conversations
+import auth as auth
 
 load_dotenv()
 
@@ -84,6 +85,27 @@ app = FastAPI(
 
 # Pre-recorded ElevenLabs voice clips (greeting, prompts) for Twilio <Play>
 app.mount("/static", StaticFiles(directory="static"), name="static")
+
+# ---------------------------------------------------------------------------
+# Auth middleware: protect the dashboard + business APIs.
+# Public by design: webhook endpoints (Twilio/ElevenLabs reach them without
+# a session), /health, /login, and static assets.
+# ---------------------------------------------------------------------------
+@app.middleware("http")
+async def owner_auth_middleware(request: Request, call_next):
+    from starlette.responses import RedirectResponse
+
+    path = request.url.path
+    if not auth.is_public_path(path):
+        if not auth.is_authenticated(request):
+            # API calls -> 401 JSON (dashboard JS redirects to /login itself);
+            # page navigations -> login page.
+            if path.startswith("/api/"):
+                return Response(
+                    content=json.dumps({"detail": "Not authenticated"}),
+                    status_code=401, media_type="application/json")
+            return RedirectResponse("/login", status_code=302)
+    return await call_next(request)
 
 # ---------------------------------------------------------------------------
 # Data models
@@ -494,6 +516,32 @@ async def handle_recording(request: Request):
 @app.get("/")
 async def root():
     return {"message": "Hermes is running!", "version": "0.2.0"}
+
+@app.get("/login")
+async def login_page():
+    """Owner sign-in page (styling matches the dashboard)."""
+    return FileResponse("login.html")
+
+class LoginBody(BaseModel):
+    password: str
+
+@app.post("/api/auth/login")
+async def api_login(body: LoginBody):
+    """Verify owner password, set session cookie."""
+    if not auth.check_password(body.password):
+        return Response(content=json.dumps({"detail": "Wrong password"}),
+                        status_code=401, media_type="application/json")
+    resp = Response(content=json.dumps({"ok": True}),
+                    media_type="application/json")
+    auth.set_session_cookie(resp)
+    return resp
+
+@app.post("/api/auth/logout")
+async def api_logout():
+    resp = Response(content=json.dumps({"ok": True}),
+                    media_type="application/json")
+    auth.clear_session_cookie(resp)
+    return resp
 
 @app.get("/dashboard")
 async def dashboard():

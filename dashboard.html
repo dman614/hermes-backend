@@ -51,6 +51,8 @@
   <div class="pill">
     <span id="db-dot" class="db"></span><span id="db-label">checking DB…</span>
     <span id="refresh-stamp" style="margin-left:14px;color:var(--muted)"></span>
+    <button id="logout" style="margin-left:14px;padding:4px 12px;font-size:12px;cursor:pointer;
+            background:transparent;border:1px solid var(--line);border-radius:6px;color:var(--muted)">Sign out</button>
   </div>
 </header>
 <div class="wrap">
@@ -62,8 +64,14 @@ const API = ""; // same origin
 
 async function j(url, opts) {
   const r = await fetch(url, opts);
+  if (r.status === 401) { location.href = "/login"; throw new Error("unauthorized"); }
   return r.json();
 }
+
+document.getElementById("logout").onclick = async () => {
+  await fetch("/api/auth/logout", {method: "POST"});
+  location.href = "/login";
+};
 
 // ISO string ("2026-11-25T23:30:12.43Z" or with +00:00) -> local readable
 function formatTime(iso) {
