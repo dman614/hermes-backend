@@ -619,6 +619,28 @@ class Database:
             ).fetchone()
         return self._serialize(row) if row else None
 
+    def open_job_for_technician(self, tech_id: int) -> dict | None:
+        """The tech's currently-open job timer: a job_start with no later
+        job_end for that job (so restarting a timer on the same job is not
+        mistaken for a second open job)."""
+        with self.connect() as conn:
+            row = conn.execute(
+                """
+                SELECT te.* FROM time_entries te
+                WHERE te.technician_id = %s AND te.kind = 'job_start'
+                  AND NOT EXISTS (
+                      SELECT 1 FROM time_entries te2
+                      WHERE te2.technician_id = te.technician_id
+                        AND te2.job_id = te.job_id
+                        AND te2.kind = 'job_end'
+                        AND te2.at > te.at
+                  )
+                ORDER BY te.at DESC LIMIT 1
+                """,
+                (tech_id,),
+            ).fetchone()
+        return self._serialize(row) if row else None
+
     def day_entries(self, tech_id: int, day: str) -> list:
         """All time entries for a tech on a date (YYYY-MM-DD, local)."""
         with self.connect() as conn:

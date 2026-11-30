@@ -874,6 +874,19 @@ async def tech_clock(request: Request, body: ClockBody):
     if body.kind in ("job_start", "job_end") and not body.job_id:
         return {"success": False, "error": "job_id required"}
 
+    auto_stopped = None
+    if body.kind == "job_start" and body.job_id:
+        # One tech, one job: starting another job timer stops any other
+        # open timer for this tech (and returns that job to scheduled).
+        open_job = db.open_job_for_technician(tech["id"])
+        if open_job and open_job["job_id"] != int(body.job_id):
+            db.add_time_entry(tech["id"], "job_end", job_id=open_job["job_id"],
+                              note="auto-stopped: another job started")
+            db.update_job(open_job["job_id"], {"status": "scheduled"})
+            other = db.get_job(open_job["job_id"])
+            auto_stopped = {"job_id": open_job["job_id"],
+                            "customer_name": (other or {}).get("customer_name")}
+
     entry = db.add_time_entry(tech["id"], body.kind,
                               job_id=body.job_id, note=body.note)
     if body.kind == "job_start" and body.job_id:
@@ -882,7 +895,10 @@ async def tech_clock(request: Request, body: ClockBody):
         # Timer stopped -> job is no longer being worked; back to scheduled
         # (not 'done' - completion is decided by the owner/invoice step).
         db.update_job(int(body.job_id), {"status": "scheduled"})
-    return {"success": True, "entry": entry}
+    result = {"success": True, "entry": entry}
+    if auto_stopped:
+        result["auto_stopped"] = auto_stopped
+    return result
 
 @app.get("/api/tech/summary/{day}")
 async def tech_summary_day(request: Request, day: str):

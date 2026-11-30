@@ -246,10 +246,13 @@ async function load() {
       <button class="tbtn ${doing ? "on" : "off"}" data-job="${job.id}">${doing ? "■ Stop job timer" : "▶ Start job timer"}</button>`;
     card.querySelector(".tbtn").onclick = async (e) => {
       const bid = +e.target.dataset.job;
-      await j(API + "/api/tech/clock", {
+      const r = await j(API + "/api/tech/clock", {
         method: "POST", headers: {"Content-Type": "application/json"},
         body: JSON.stringify({kind: doing ? "job_end" : "job_start", job_id: bid}),
       });
+      if (r.auto_stopped) {
+        alert(`Stopped the timer on ${r.auto_stopped.customer_name || "the previous job"} — one job at a time.`);
+      }
       load();
     };
     if (doing) { activeJobId = job.id; }
