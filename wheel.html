@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Full Circle — From Call to Cash, in One Loop</title>
+<style>
+  :root {
+    --bg: #141210; --card: #1c1917; --line: #332e2a;
+    --text: #f3efe6; --muted: #a39a89;
+    --copper: #d18a4a; --copper-dim: #b2672f;
+    --gold: #e6b45a;    /* money in */
+    --leaf: #7fb069;    /* money out (bills) */
+    --ring: #3a342c;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    min-height: 100vh; padding: 30px 16px 40px;
+  }
+  .page { max-width: 1150px; margin: 0 auto; }
+  header { text-align: center; margin-bottom: 8px; }
+  header .eyebrow {
+    display: inline-block; font-size: 11px; letter-spacing: 2.5px;
+    text-transform: uppercase; color: var(--copper);
+    border: 1px solid rgba(209,138,74,.45); border-radius: 999px;
+    padding: 5px 14px; margin-bottom: 16px;
+  }
+  header h1 {
+    font-family: Georgia, "Times New Roman", serif; font-weight: 500;
+    font-size: clamp(1.7rem, 3.6vw, 2.6rem);
+  }
+  header .sub { color: var(--muted); margin-top: 10px; font-size: 15px; max-width: 60ch; margin-inline: auto; }
+
+  .diagram {
+    background: var(--card); border: 1px solid var(--line); border-radius: 20px;
+    margin-top: 26px; padding: 10px;
+  }
+  svg { width: 100%; height: auto; display: block; }
+
+  /* legend under the wheel */
+  .legend {
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 26px;
+    margin-top: 18px; padding: 14px; font-size: 13px; color: var(--muted);
+  }
+  .legend span { display: inline-flex; align-items: center; gap: 8px; }
+  .legend .dot { width: 11px; height: 11px; border-radius: 50%; }
+  .dot.gold { background: var(--gold); }
+  .dot.leaf { background: var(--leaf); }
+  .dot.copper { background: var(--copper); }
+
+  .note {
+    margin-top: 22px; text-align: center; color: var(--muted); font-size: 14px;
+    max-width: 72ch; margin-inline: auto; line-height: 1.7;
+  }
+  .note b { color: var(--copper); }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <span class="eyebrow">Full Circle Business Automation · Comox Valley</span>
+    <h1>From call to cash — one loop, no paper</h1>
+    <p class="sub">Everything a business owner types, files or chases by hand is handled in one continuous circle. You write nothing twice — and every dollar is already in your books when the job ends.</p>
+  </header>
+
+  <div class="diagram">
+    <svg id="wheel" viewBox="0 0 1000 1000" role="img" aria-label="Full circle flow: call to payment to books"></svg>
+  </div>
+
+  <div class="legend">
+    <span><i class="dot gold"></i> Money in — jobs, quotes, payments</span>
+    <span><i class="dot leaf"></i> Money out — supplier bills</span>
+    <span><i class="dot copper"></i> Automation you never touch</span>
+  </div>
+
+  <div class="note">
+    <b>You type nothing.</b> The call is answered, the job quoted, the work timed, the invoice sent, the payment recorded — and your spreadsheet
+    <b>updates itself</b>, GST included. Snap a photo of a supplier bill and it lands in your books too.
+    All of it runs on <b>your server, in your town</b> — your data never leaves.
+  </div>
+</div>
+
+<script>
+const SVG_NS = "http://www.w3.org/2000/svg";
+const svg = document.getElementById("wheel");
+const CX = 500, CY = 500, R = 340;
+
+/* ---------- defs: gradients, arrows, glow ---------- */
+const defs = document.createElementNS(SVG_NS, "defs");
+defs.innerHTML = `
+  <marker id="arrowG" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M 0 0 L 10 5 L 0 10 z" fill="#e6b45a"/>
+  </marker>
+  <marker id="arrowL" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M 0 0 L 10 5 L 0 10 z" fill="#7fb069"/>
+  </marker>
+  <radialGradient id="hubGrad" cx="50%" cy="45%" r="65%">
+    <stop offset="0%" stop-color="#2a211a"/>
+    <stop offset="100%" stop-color="#171310"/>
+  </radialGradient>
+  <filter id="soft" x="-40%" y="-40%" width="180%" height="180%">
+    <feGaussianBlur stdDeviation="6" result="b"/>
+    <feComposite in="SourceGraphic" in2="b" operator="over"/>
+  </filter>
+`;
+svg.appendChild(defs);
+
+/* faint tic ring so the wheel reads as one circle */
+const ticRing = document.createElementNS(SVG_NS, "circle");
+ticRing.setAttribute("cx", CX); ticRing.setAttribute("cy", CY);
+ticRing.setAttribute("r", R + 8); ticRing.setAttribute("fill", "none");
+ticRing.setAttribute("stroke", "#2a251f"); ticRing.setAttribute("stroke-width", "1");
+svg.appendChild(ticRing);
+
+/* ---------- the 12 stations ---------- */
+const STEPS = [
+  { n: "01", icon: "📞", t: "Call comes in", s: "24/7 — never busy, never voicemail", m: "in" },
+  { n: "02", icon: "🗣️", t: "Bill answers", s: "AI receptionist, sounds like your company", m: "in" },
+  { n: "03", icon: "✍️", t: "Details captured", s: "name · address · the problem", m: "in" },
+  { n: "04", icon: "📱", t: "Job on dashboard", s: "you see every lead, instantly", m: "in" },
+  { n: "05", icon: "💰", t: "Quote generated", s: "real parts prices + your labour rate", m: "in" },
+  { n: "06", icon: "💬", t: "Sent by text", s: "customer approves with a reply", m: "in" },
+  { n: "07", icon: "📅", t: "Job scheduled", s: "tech's phone gets the job card", m: "in" },
+  { n: "08", icon: "🔧", t: "Work tracked", s: "one-tap job timer = true hours", m: "in" },
+  { n: "09", icon: "🧾", t: "Invoice created", s: "at completion, automatically", m: "in" },
+  { n: "10", icon: "✅", t: "Payment received", s: "recorded the moment it lands", m: "in" },
+  { n: "11", icon: "📊", t: "Books update", s: "spreadsheet fills itself, GST included", m: "in" },
+  { n: "12", icon: "🛒", t: "Supplier bills", s: "photo a receipt → into your books", m: "out" },
+];
+
+/* money-out station is 12; money-in everything else — color nodes */
+function nodeColor(mode) {
+  return mode === "out"
+    ? { fill: "rgba(127,176,105,.08)", stroke: "#7fb069", text: "#bcd7ac", arrow: "arrowL" }
+    : { fill: "rgba(230,180,90,.07)", stroke: "#e6b45a", text: "#f0d9a8", arrow: "arrowG" };
+}
+
+/* draw arrows around the wheel (station i -> i+1) */
+for (let i = 0; i < STEPS.length; i++) {
+  const a = (i * 30 - 90) * Math.PI / 180;       // start at 12 o'clock
+  const b = ((i + 1) * 30 - 90) * Math.PI / 180;
+  const r1 = R - 26, r2 = R - 26;
+  const x1 = CX + r1 * Math.cos(a), y1 = CY + r1 * Math.sin(a);
+  const x2 = CX + r2 * Math.cos(b), y2 = CY + r2 * Math.sin(b);
+  // arc between consecutive nodes (30° apart)
+  const sweep = 1;
+  const col = STEPS[i].m === "out" ? "#7fb069" : "#e6b45a";
+  const path = document.createElementNS(SVG_NS, "path");
+  path.setAttribute("d", `M ${x1.toFixed(1)} ${y1.toFixed(1)} A ${r1} ${r1} 0 0 ${sweep} ${x2.toFixed(1)} ${y2.toFixed(1)}`);
+  path.setAttribute("fill", "none");
+  path.setAttribute("stroke", col);
+  path.setAttribute("stroke-width", "1.6");
+  path.setAttribute("stroke-opacity", ".55");
+  path.setAttribute("marker-end", `url(#${col === "#7fb069" ? "arrowL" : "arrowG"})`);
+  svg.appendChild(path);
+}
+
+/* ---------- center hub ---------- */
+const hub = document.createElementNS(SVG_NS, "g");
+hub.innerHTML = `
+  <circle cx="${CX}" cy="${CY}" r="150" fill="url(#hubGrad)" stroke="#3a342c" stroke-width="1.5"/>
+  <circle cx="${CX}" cy="${CY}" r="150" fill="none" stroke="#d18a4a" stroke-width="1" stroke-opacity=".35" stroke-dasharray="3 6"/>
+  <text x="${CX}" y="${CY - 58}" text-anchor="middle" font-size="30">◉</text>
+  <text x="${CX}" y="${CY - 20}" text-anchor="middle" font-family="Georgia, serif" font-size="26" fill="#f3efe6" font-weight="600">Full Circle</text>
+  <text x="${CX}" y="${CY + 12}" text-anchor="middle" font-size="12.5" fill="#d18a4a">EVERY CALL → EVERY DOLLAR →</text>
+  <text x="${CX}" y="${CY + 32}" text-anchor="middle" font-size="12.5" fill="#d18a4a">ONE LOOP</text>
+  <text x="${CX}" y="${CY + 58}" text-anchor="middle" font-size="11.5" fill="#a39a89">your server · your town</text>
+  <text x="${CX}" y="${CY + 78}" text-anchor="middle" font-size="11.5" fill="#a39a89">your data never leaves</text>
+`;
+svg.appendChild(hub);
+
+/* ---------- stations with labels ---------- */
+STEPS.forEach((step, i) => {
+  const angle = (i * 30 - 90) * Math.PI / 180;    // start at top, clockwise
+  const x = CX + R * Math.cos(angle);
+  const y = CY + R * Math.sin(angle);
+  const col = nodeColor(step.m);
+
+  const g = document.createElementNS(SVG_NS, "g");
+
+  // node
+  const outer = document.createElementNS(SVG_NS, "rect");   // opaque backer
+  outer.setAttribute("x", x - 34); outer.setAttribute("y", y - 34);
+  outer.setAttribute("width", 68); outer.setAttribute("height", 68);
+  outer.setAttribute("rx", "14"); outer.setAttribute("fill", "#151311");
+  g.appendChild(outer);
+  const rect = document.createElementNS(SVG_NS, "rect");
+  rect.setAttribute("x", x - 34); rect.setAttribute("y", y - 34);
+  rect.setAttribute("width", 68); rect.setAttribute("height", 68);
+  rect.setAttribute("rx", "14");
+  rect.setAttribute("fill", col.fill);
+  rect.setAttribute("stroke", col.stroke);
+  rect.setAttribute("stroke-width", "1.5");
+  g.appendChild(rect);
+
+  // number badge
+  const badge = document.createElementNS(SVG_NS, "rect");
+  badge.setAttribute("x", x - 10); badge.setAttribute("y", y - 42);
+  badge.setAttribute("width", 20); badge.setAttribute("height", 15); badge.setAttribute("rx", "4");
+  badge.setAttribute("fill", "#241f1a"); badge.setAttribute("stroke", "#3a342c");
+  g.appendChild(badge);
+  const bnum = document.createElementNS(SVG_NS, "text");
+  bnum.setAttribute("x", x); bnum.setAttribute("y", y - 31);
+  bnum.setAttribute("text-anchor", "middle"); bnum.setAttribute("font-size", "8.5");
+  bnum.setAttribute("fill", col.text); bnum.setAttribute("font-weight", "700");
+  bnum.textContent = step.n;
+  g.appendChild(bnum);
+
+  // emoji icon
+  const icon = document.createElementNS(SVG_NS, "text");
+  icon.setAttribute("x", x); icon.setAttribute("y", y + 6);
+  icon.setAttribute("text-anchor", "middle"); icon.setAttribute("font-size", "21");
+  icon.textContent = step.icon;
+  g.appendChild(icon);
+
+  // label — place outward along the radius, but keep readable
+  const lx = CX + (R + 74) * Math.cos(angle);
+  const ly = CY + (R + 74) * Math.sin(angle);
+  const cosv = Math.cos(angle), sinv = Math.sin(angle);
+  const anchor = cosv < -0.35 ? "end" : cosv > 0.35 ? "start" : "middle";
+  // sideways label positions: nudge vertically to sit beside the node
+  const tx = cosv < -0.35 ? lx - 8 : cosv > 0.35 ? lx + 8 : lx;
+  const ty = (Math.abs(sinv) > 0.75) ? ly : ly + 3;
+
+  const title = document.createElementNS(SVG_NS, "text");
+  title.setAttribute("x", tx); title.setAttribute("y", ty);
+  title.setAttribute("text-anchor", anchor); title.setAttribute("font-size", "13.5");
+  title.setAttribute("fill", "#f3efe6"); title.setAttribute("font-weight", "600");
+  title.textContent = step.t;
+  g.appendChild(title);
+  const sub = document.createElementNS(SVG_NS, "text");
+  sub.setAttribute("x", tx); sub.setAttribute("y", ty + 16);
+  sub.setAttribute("text-anchor", anchor); sub.setAttribute("font-size", "9.5");
+  sub.setAttribute("fill", "#a39a89");
+  sub.textContent = step.s;
+  g.appendChild(sub);
+
+  svg.appendChild(g);
+});
+
+/* dashed money-out arc labeling the supplier-bill leg */
+const arc = document.createElementNS(SVG_NS, "path");
+// gentle arc just inside the 12->1 gap
+arc.setAttribute("d", "M 500 135 A 365 365 0 0 1 860 470");
+arc.setAttribute("fill", "none"); arc.setAttribute("stroke", "#7fb069");
+arc.setAttribute("stroke-width", "1.3"); arc.setAttribute("stroke-dasharray", "2 5");
+arc.setAttribute("stroke-opacity", ".8");
+svg.appendChild(arc);
+</script>
+</body>
+</html>

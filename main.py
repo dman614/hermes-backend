@@ -799,6 +799,11 @@ async def tech_page():
     """Phone-first app for service techs (static page, PIN-gated below)."""
     return FileResponse("tech.html")
 
+@app.get("/wheel")
+async def wheel_page():
+    """Client-facing 'call to cash' full-circle diagram (sales visual)."""
+    return FileResponse("wheel.html")
+
 class TechLoginBody(BaseModel):
     pin: str
 
