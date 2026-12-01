@@ -846,15 +846,11 @@ async def tech_me(request: Request):
     today = datetime.now().date().isoformat()
     summary = db.day_summary(tech["id"], today)
     jobs = db.jobs_for_technician(tech["id"])
-    # Shift is open iff there are more shift_starts than shift_ends today.
-    # (Job start/stop entries interleave, so "last entry" is the wrong test.)
-    kinds = [e["kind"] for e in summary["entries"]]
-    shift_open = kinds.count("shift_start") > kinds.count("shift_end")
     return {
         "tech": {"id": tech["id"], "name": tech["name"]},
         "summary": summary,
         "jobs": jobs,
-        "shift_open": shift_open,
+        "shift_open": summary["shift_status"] == "on",
     }
 
 class ClockBody(BaseModel):
@@ -869,7 +865,8 @@ async def tech_clock(request: Request, body: ClockBody):
     if not tech:
         return Response(content=json.dumps({"detail": "Not authenticated"}),
                         status_code=401, media_type="application/json")
-    if body.kind not in ("shift_start", "shift_end", "job_start", "job_end"):
+    if body.kind not in ("shift_start", "shift_end", "shift_pause", "shift_resume",
+                         "job_start", "job_end"):
         return {"success": False, "error": f"unknown kind: {body.kind}"}
     if body.kind in ("job_start", "job_end") and not body.job_id:
         return {"success": False, "error": "job_id required"}

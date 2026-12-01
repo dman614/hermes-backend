@@ -9,7 +9,7 @@ and the simple CRUD helpers the agents use.
 import json
 import logging
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 
 import psycopg
 from psycopg.rows import dict_row
@@ -656,28 +656,76 @@ class Database:
         return [self._serialize(r) for r in rows]
 
     def day_summary(self, tech_id: int, day: str) -> dict:
-        """Shift + per-job totals in minutes for a tech/day."""
+        """Shift + per-job totals in minutes for a tech/day.
+
+        Open segments (shift started but not ended, job timer running) count
+        up to *now*, so the app can show live totals instead of 0:00 all
+        day. Pause/resume kinds exclude breaks from both shift and job time.
+        """
         entries = self.day_entries(tech_id, day)
-        # group consecutive job_start/job_end pairs per job
+        now = datetime.now(timezone.utc)
+        shift_open_at = None       # when the current on-shift segment began
+        shift_paused = False
+        job_opens = {}             # job_id -> segment start (for running timer)
         shift_minutes = 0
-        per_job = {}  # job_id -> minutes
-        shift_open = None
-        job_opens = {}
+        per_job = {}
+
+        def close_shift(at):
+            nonlocal shift_minutes, shift_open_at
+            if shift_open_at:
+                shift_minutes += _minutes_between(shift_open_at, at)
+                shift_open_at = None
+
         for e in entries:
-            if e["kind"] == "shift_start":
-                shift_open = e["at"]
-            elif e["kind"] == "shift_end" and shift_open:
-                shift_minutes += _minutes_between(shift_open, e["at"])
-                shift_open = None
-            elif e["kind"] == "job_start":
-                job_opens[e["job_id"]] = e["at"]
-            elif e["kind"] == "job_end" and e["job_id"] in job_opens:
-                mins = _minutes_between(job_opens.pop(e["job_id"]), e["at"])
+            at = e["at"]
+            kind = e["kind"]
+            if kind == "shift_start":
+                close_shift(at)          # safety: a fresh start closes any prior
+                shift_open_at = at
+                shift_paused = False
+            elif kind == "shift_pause":
+                close_shift(at)
+                shift_paused = True
+                # lunch is not billable: stop any running job timers too.
+                # (Tech restarts jobs manually after the break.)
+                for jid, started in list(job_opens.items()):
+                    per_job[jid] = per_job.get(jid, 0) + _minutes_between(started, at)
+                    job_opens.pop(jid)
+            elif kind == "shift_resume":
+                shift_open_at = at
+                shift_paused = False
+            elif kind == "shift_end":
+                close_shift(at)
+                shift_paused = False
+            elif kind == "job_start":
+                job_opens[e["job_id"]] = at
+            elif kind == "job_end" and e["job_id"] in job_opens:
+                mins = _minutes_between(job_opens.pop(e["job_id"]), at)
                 per_job[e["job_id"]] = per_job.get(e["job_id"], 0) + mins
+
+        # status must be read BEFORE the live tail closes open segments
+        status = ("paused" if shift_paused
+                  else "on" if shift_open_at else "off")
+
+        # live tails: open shift / running job timers count up to now
+        if shift_open_at and not shift_paused:
+            close_shift(now)
+        for jid, started in list(job_opens.items()):
+            per_job[jid] = per_job.get(jid, 0) + _minutes_between(started, now)
+
+        open_job = None
+        if job_opens:
+            jid = next(iter(job_opens))
+            open_job = {"job_id": jid,
+                        "started_at": job_opens[jid].isoformat()}
         return {
             "date": day,
             "shift_minutes": shift_minutes,
             "job_minutes": per_job,
+            "shift_status": status,       # on | paused | off
+            "shift_started_at": (shift_open_at.isoformat()
+                                 if shift_open_at and not shift_paused else None),
+            "open_job": open_job,
             "entries": entries,
         }
 

@@ -43,6 +43,7 @@
   }
   .btn.start { background: var(--ok); }
   .btn.end { background: var(--bad); }
+  .btn.pause { background: var(--warn); }
   .btn:active { filter: brightness(.85); }
 
   /* ---- section headings ---- */
@@ -111,6 +112,7 @@
       <div class="big" id="shiftTime">00:00</div>
       <div class="sub" id="shiftSub">Not clocked in</div>
       <button class="btn start" id="shiftBtn">Start shift</button>
+      <button class="btn pause" id="pauseBtn" style="display:none">Pause</button>
     </div>
 
     <h2 class="sec">My jobs</h2>
@@ -125,7 +127,7 @@
 const API = "";
 let token = localStorage.getItem("tech_token") || "";
 let tech = null;
-let timerTick = 0, runningJob = null, shiftStartTs = null;
+let shiftStartTs = null;   // ms epoch of shift open segment (null when off/paused)
 
 /* ---------------- PIN pad ---------------- */
 (function buildPad() {
@@ -203,48 +205,59 @@ function fmtDur(min) {
 /* ---------------- main load ---------------- */
 async function load() {
   const d = await j(API + "/api/tech/me");
-  const today = new Date();
-  const startTs = d.summary.entries.find(e => e.kind === "shift_start");
-  const endTs = d.summary.entries.find(e => e.kind === "shift_end");
-  shiftStartTs = startTs ? new Date(startTs.at).getTime() : null;
-  const shiftOpen = d.shift_open;
+  const s = d.summary;
+  const shiftStatus = s.shift_status || (d.shift_open ? "on" : "off");
+  shiftStartTs = s.shift_started_at ? new Date(s.shift_started_at).getTime() : null;
+  const isOn = shiftStatus === "on";
 
-  // shift clock button + live timer
+  // shift buttons: Start / End toggle, Pause & Resume
   const btn = document.getElementById("shiftBtn");
-  btn.className = "btn " + (shiftOpen ? "end" : "start");
-  btn.textContent = shiftOpen ? "End shift" : "Start shift";
+  btn.className = "btn " + (isOn || shiftStatus === "paused" ? "end" : "start");
+  btn.textContent = isOn ? "End shift" : (shiftStatus === "paused" ? "Resume shift" : "Start shift");
   btn.onclick = async () => {
+    const kind = isOn ? "shift_end" : (shiftStatus === "paused" ? "shift_resume" : "shift_start");
     await j(API + "/api/tech/clock", {
       method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({kind: shiftOpen ? "shift_end" : "shift_start"}),
+      body: JSON.stringify({kind}),
+    });
+    load();
+  };
+  const pbtn = document.getElementById("pauseBtn");
+  pbtn.style.display = isOn ? "" : "none";
+  pbtn.onclick = async () => {
+    await j(API + "/api/tech/clock", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({kind: "shift_pause"}),
     });
     load();
   };
   document.getElementById("shiftSub").textContent =
-    shiftOpen ? "Clocked in — running since " + fmtClock(startTs.at) : "Not clocked in";
-  timerTick = 0;
+    isOn ? "Clocked in — Pause for lunch/breaks" :
+    (shiftStatus === "paused" ? "❚❚ Paused for a break — shift clock stopped" : "Not clocked in");
 
   // jobs
+  const openJob = s.open_job;   // {job_id, started_at} when a timer is running
   const jobs = document.getElementById("jobs");
   jobs.innerHTML = "";
   if (!d.jobs.length) {
     jobs.innerHTML = `<div class="empty">No jobs assigned yet.</div>`;
   }
-  let activeJobStart = null, activeJobId = null;
   for (const job of d.jobs) {
-    const card = document.createElement("div"); card.className = "job";
+    const running = openJob && openJob.job_id === job.id;
     const doing = job.status === "in_progress";
-    const statusPill = doing ? `<span class="pill doing">working</span>`
+    const statusPill = running ? `<span class="pill doing">● working</span>`
       : (job.status === "scheduled" ? `<span class="pill scheduled">up next</span>` : `<span class="pill done">${job.status}</span>`);
-    const mins = (d.summary.job_minutes || {})[job.id] || 0;
-    card.innerHTML = `
+    const mins = (s.job_minutes || {})[job.id] || 0;
+    const card_el = document.createElement("div"); card_el.className = "job";
+    card_el.innerHTML = `
       <div class="row1"><h3>${job.customer_name || "Client"}</h3>${statusPill}</div>
       <div class="meta">${job.customer_address || ""} · ${job.service_type || ""}<br>
         ${job.customer_phone ? "📞 " + job.customer_phone : ""}</div>
       ${job.problem_description ? `<div class="desc">${job.problem_description}</div>` : ""}
-      <div class="timer">job time today: <b>${fmtDur(mins)}</b></div>
-      <button class="tbtn ${doing ? "on" : "off"}" data-job="${job.id}">${doing ? "■ Stop job timer" : "▶ Start job timer"}</button>`;
-    card.querySelector(".tbtn").onclick = async (e) => {
+      <div class="timer">job time today: <b data-jobt="${job.id}">${fmtDur(mins)}</b></div>
+      <button class="tbtn ${doing ? "on" : "off"}" data-job="${job.id}">${doing ? "■ Stop job timer (pause)" : "▶ Start job timer"}</button>`;
+    const tbtn = card_el.querySelector(".tbtn");
+    tbtn.onclick = async (e) => {
       const bid = +e.target.dataset.job;
       const r = await j(API + "/api/tech/clock", {
         method: "POST", headers: {"Content-Type": "application/json"},
@@ -255,25 +268,36 @@ async function load() {
       }
       load();
     };
-    if (doing) { activeJobId = job.id; }
-    jobs.appendChild(card);
+    if (running && openJob.started_at) {
+      card_el.querySelector(`[data-jobt="${job.id}"]`).dataset.start = openJob.started_at;
+    }
+    jobs.appendChild(card_el);
   }
 
-  // day summary text
+  // day summary (live numbers come from the API; tick the running job locally)
   const dayText = document.getElementById("dayText");
-  const shiftMins = d.summary.shift_minutes || 0;
-  const jobMins = Object.values(d.summary.job_minutes || {}).reduce((a, b) => a + b, 0);
+  const shiftMins = s.shift_minutes || 0;
+  const jobMins = Object.values(s.job_minutes || {}).reduce((a, b) => a + b, 0);
   dayText.textContent = `Shift: ${fmtDur(shiftMins)} · On jobs: ${fmtDur(jobMins)} · Other (drive/setup): ${fmtDur(shiftMins - jobMins)}`;
 }
 
-/* live elapsed clock on the shift card */
+/* live ticking: shift clock + running job clocks + day totals */
 setInterval(() => {
-  if (!shiftStartTs) return;
-  const el = document.getElementById("shiftTime");
-  const mins = Math.floor((Date.now() - shiftStartTs) / 60000);
-  const h = Math.floor(mins / 60), m = mins % 60;
-  const pad = n => String(n).padStart(2, "0");
-  el.textContent = `${pad(h)}:${pad(m)}`;
+  // shift card clock
+  if (shiftStartTs) {
+    const el = document.getElementById("shiftTime");
+    const mins = Math.floor((Date.now() - shiftStartTs) / 60000);
+    const h = Math.floor(mins / 60), m = mins % 60;
+    const pad = n => String(n).padStart(2, "0");
+    el.textContent = `${pad(h)}:${pad(m)}`;
+  }
+  // running job timers: tick each [data-start] element
+  document.querySelectorAll("[data-start]").forEach(el => {
+    const start = new Date(el.dataset.start).getTime();
+    if (!start) return;
+    const mins = Math.floor((Date.now() - start) / 60000);
+    el.textContent = fmtDur(mins);
+  });
 }, 1000);
 
 /* session restore */
