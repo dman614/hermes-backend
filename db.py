@@ -678,6 +678,8 @@ class Database:
 
         for e in entries:
             at = e["at"]
+            if isinstance(at, str):        # _serialize stringifies datetimes
+                at = datetime.fromisoformat(at)
             kind = e["kind"]
             if kind == "shift_start":
                 close_shift(at)          # safety: a fresh start closes any prior
@@ -703,9 +705,12 @@ class Database:
                 mins = _minutes_between(job_opens.pop(e["job_id"]), at)
                 per_job[e["job_id"]] = per_job.get(e["job_id"], 0) + mins
 
-        # status must be read BEFORE the live tail closes open segments
+        # status + started timestamp must be read BEFORE the live tail closes
+        # open segments (close_shift(nulls) both open markers)
         status = ("paused" if shift_paused
                   else "on" if shift_open_at else "off")
+        started_at_iso = (shift_open_at.isoformat()
+                          if shift_open_at and not shift_paused else None)
 
         # live tails: open shift / running job timers count up to now
         if shift_open_at and not shift_paused:
@@ -723,8 +728,7 @@ class Database:
             "shift_minutes": shift_minutes,
             "job_minutes": per_job,
             "shift_status": status,       # on | paused | off
-            "shift_started_at": (shift_open_at.isoformat()
-                                 if shift_open_at and not shift_paused else None),
+            "shift_started_at": started_at_iso,
             "open_job": open_job,
             "entries": entries,
         }
