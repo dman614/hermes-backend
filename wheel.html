@@ -55,6 +55,60 @@
     max-width: 72ch; margin-inline: auto; line-height: 1.7;
   }
   .note b { color: var(--copper); }
+
+  /* ---------- detail dialog ---------- */
+  .dback {
+    position: fixed; inset: 0; z-index: 90;
+    background: rgba(10, 9, 8, .55); backdrop-filter: blur(2px);
+    display: none; align-items: center; justify-content: center; padding: 20px;
+  }
+  .dback.open { display: flex; }
+  .dialog {
+    width: min(560px, 94vw); background: #1e1b18; border: 1px solid #3a342c;
+    border-radius: 18px; padding: 26px 26px 22px; position: relative;
+    box-shadow: 0 24px 70px rgba(0,0,0,.55);
+    animation: pop .18s ease-out;
+  }
+  @keyframes pop { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .dialog .badge {
+    display: inline-flex; align-items: center; gap: 10px;
+    font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase;
+    color: var(--copper); border: 1px solid rgba(209,138,74,.4);
+    border-radius: 999px; padding: 5px 12px; margin-bottom: 14px;
+  }
+  .dialog h3 {
+    font-family: Georgia, serif; font-weight: 500; font-size: 1.5rem;
+    margin-bottom: 12px;
+  }
+  .dialog .what { color: var(--text); font-size: 14.5px; line-height: 1.7; }
+  .dialog .why {
+    margin-top: 14px; padding: 13px 15px; border-radius: 12px;
+    background: rgba(209,138,74,.08); border-left: 3px solid var(--copper);
+    font-size: 13.5px; line-height: 1.6; color: #e2d7c4;
+  }
+  .dialog .why b { color: var(--copper); display: block; margin-bottom: 3px; font-size: 12px;
+    letter-spacing: 1.5px; text-transform: uppercase; }
+  .dialog .close {
+    position: absolute; top: 14px; right: 14px; width: 32px; height: 32px;
+    border: 1px solid #3a342c; background: transparent; color: var(--muted);
+    border-radius: 9px; font-size: 15px; cursor: pointer; line-height: 1;
+  }
+  .dialog .close:hover { color: var(--text); border-color: #6a6154; }
+  .dialog .next-hint {
+    margin-top: 16px; text-align: center; font-size: 12px; color: #6a6154;
+  }
+  .dialog .next-hint kbd {
+    background: #2a251f; border: 1px solid #3a342c; border-radius: 5px;
+    padding: 1px 7px; font-size: 11px;
+  }
+  /* station hover affordance */
+  svg .station-group { cursor: pointer; }
+  svg .station-group:hover .node-hit { stroke: #f3efe6; stroke-width: 2.2; }
+  svg .station-group:hover .node-label { fill: #fff; }
+  .hint {
+    margin-top: 10px; text-align: center; font-size: 12.5px; color: #7d7463;
+  }
+
 </style>
 </head>
 <body>
@@ -79,6 +133,20 @@
     <b>You type nothing.</b> The call is answered, the job quoted, the work timed, the invoice sent, the payment recorded — and your spreadsheet
     <b>updates itself</b>, GST included. Snap a photo of a supplier bill and it lands in your books too.
     All of it runs on <b>your server, in your town</b> — your data never leaves.
+  </div>
+
+  <p class="hint">👆 Click any step on the wheel to see how it works — and what it means for your business.</p>
+</div>
+
+<!-- detail dialog (one at a time; clicking another step swaps it) -->
+<div class="dback" id="dback">
+  <div class="dialog" role="dialog" aria-modal="true">
+    <button class="close" id="dclose" aria-label="Close">✕</button>
+    <div class="badge"><span id="dnum"></span><span id="dicon"></span></div>
+    <h3 id="dtitle"></h3>
+    <div class="what" id="dwhat"></div>
+    <div class="why"><b>What it means for your business</b><span id="dwhy"></span></div>
+    <p class="next-hint">Click another step to see it — or press <kbd>Esc</kbd> to close</p>
   </div>
 </div>
 
@@ -116,18 +184,54 @@ svg.appendChild(ticRing);
 
 /* ---------- the 12 stations ---------- */
 const STEPS = [
-  { n: "01", icon: "📞", t: "Call comes in", s: "24/7 — never busy, never voicemail", m: "in" },
-  { n: "02", icon: "🗣️", t: "Bill answers", s: "AI receptionist, sounds like your company", m: "in" },
-  { n: "03", icon: "✍️", t: "Details captured", s: "name · address · the problem", m: "in" },
-  { n: "04", icon: "📱", t: "Job on dashboard", s: "you see every lead, instantly", m: "in" },
-  { n: "05", icon: "💰", t: "Quote generated", s: "real parts prices + your labour rate", m: "in" },
-  { n: "06", icon: "💬", t: "Sent by text", s: "customer approves with a reply", m: "in" },
-  { n: "07", icon: "📅", t: "Job scheduled", s: "tech's phone gets the job card", m: "in" },
-  { n: "08", icon: "🔧", t: "Work tracked", s: "one-tap job timer = true hours", m: "in" },
-  { n: "09", icon: "🧾", t: "Invoice created", s: "at completion, automatically", m: "in" },
-  { n: "10", icon: "✅", t: "Payment received", s: "recorded the moment it lands", m: "in" },
-  { n: "11", icon: "📊", t: "Books update", s: "spreadsheet fills itself, GST included", m: "in" },
-  { n: "12", icon: "🛒", t: "Supplier bills", s: "photo a receipt → into your books", m: "out" },
+  { n: "01", icon: "📞", t: "Call comes in", s: "24/7 — never busy, never voicemail",
+    m: "in",
+    d: "Your phone line is answered every single time — day, night, weekends, holidays, even when you're on a roof or in a crawlspace. No busy signal, no \u201cplease call back during business hours,\u201d no voicemail black hole. Callers get a real, live conversation the first time they try.",
+    b: "Every call is a potential job. Right now some of them end at voicemail. With Full Circle, the percentage of calls you actually capture goes up dramatically — and missed calls are the cheapest jobs you lose, because they cost you nothing but still show up as lost revenue." },
+  { n: "02", icon: "🗣️", t: "Bill answers", s: "AI receptionist, sounds like your company",
+    m: "in",
+    d: "Bill is a professional AI receptionist trained on your business — he knows your services, your hours, and how you like things handled. He greets callers by name, keeps the conversation on track, and sounds like a capable front-desk person, not a robot.",
+    b: "A receptionist who never calls in sick, never has a bad day, and never drops a call. No salaries, no shifts to cover, no training — and he's patient with every caller, even the ones who talk for five minutes to get to the point." },
+  { n: "03", icon: "✍️", t: "Details captured", s: "name · address · the problem",
+    m: "in",
+    d: "Bill collects everything needed to act: service type, a short description of the problem, urgency, caller name, address, and a callback number if needed. Nothing is scrawled on a sticky note — every detail is structured, spell-checked, and stored the moment the caller says it.",
+    b: "Complete, accurate job information from the very first conversation. No calling customers back to ask \u201cwhat was the address again?\u201d No losing the handwritten note. The record is already right before you've lifted a finger." },
+  { n: "04", icon: "📱", t: "Job on dashboard", s: "you see every lead, instantly",
+    m: "in",
+    d: "The captured job appears on your owner dashboard in the moments after the call — customer, phone, address, problem, urgency, and a timestamp. You decide what happens next; nothing is auto-committed behind your back.",
+    b: "Total visibility of your day before it starts. You can see every lead the moment it lands, prioritize emergencies, and act — at the kitchen table or from the truck. You stay in control; the system does the heavy lifting." },
+  { n: "05", icon: "💰", t: "Quote generated", s: "real parts prices + your labour rate",
+    m: "in",
+    d: "Quotes are built from your actual numbers: labour estimated from how complex the job sounds, parts priced from a live catalog of thousands of plumbing and electrical items, plus the dispatch fee and GST — all itemized on one line.",
+    b: "Consistent, profitable pricing every time — never lowballed on a guess, never embarrassing to send. And quoting in minutes instead of hours means customers get a number while they're still thinking about it, not a week later." },
+  { n: "06", icon: "💬", t: "Sent by text", s: "customer approves with a reply",
+    m: "in",
+    d: "Once you approve, the quote goes straight to the customer by text — amount, what it covers, and a simple way to approve. No PDF dance, no \u201cdid you get my email?\u201d Follow-ups are automatic and friendly.",
+    b: "Quotes get answered faster when they arrive as a text on the customer's phone. The faster the yes, the faster the job is booked — and the less time you spend chasing \u201cjust checking\u201d leads that go cold." },
+  { n: "07", icon: "📅", t: "Job scheduled", s: "tech's phone gets the job card",
+    m: "in",
+    d: "Pick a date, and the system books the right technician for the job type — someone qualified, with room in their day — and pushes the job card straight to their phone app: customer, address, what's needed, when.",
+    b: "No more paper job cards lost in the truck, no double-booking, no wondering who's where. Your techs show up informed, your customers get a confirmed time, and you get a schedule that writes itself." },
+  { n: "08", icon: "🔧", t: "Work tracked", s: "one-tap job timer = true hours",
+    m: "in",
+    d: "On the job, the tech taps start on the job timer and taps stop when done — lunch and breaks pause the clock automatically. Hours are recorded per job, per tech, per day, accurately and without anyone writing anything down.",
+    b: "You'll finally know what each job actually costs in time — which quickly shows which work is profitable and which is eating margin. The same hours feed fair payroll, accurate estimates next time, and honest invoicing." },
+  { n: "09", icon: "🧾", t: "Invoice created", s: "at completion, automatically",
+    m: "in",
+    d: "When the work is done, the invoice is generated automatically — customer, date, line items, labor, parts, tax — ready in a printable, professional format without retyping a thing.",
+    b: "Invoices that go out the same day the work is done get paid faster — it's the single most effective habit in small business, and now it happens without you having to remember. Time-to-cash shrinks." },
+  { n: "10", icon: "✅", t: "Payment received", s: "recorded the moment it lands",
+    m: "in",
+    d: "When payment comes in, it's recorded against the invoice in one step — the invoice flips to paid, the job closes, and the customer gets a thank-you confirmation automatically.",
+    b: "Always know what's owed and what's paid, with no end-of-month scramble. Chasing money is one of the most despised parts of owning a business — this makes the chase unnecessary." },
+  { n: "11", icon: "📊", t: "Books update", s: "spreadsheet fills itself, GST included",
+    m: "in",
+    d: "The sale lands in your accounting spreadsheet automatically — date, customer, amount, GST separated out. Paid bills of any kind are tracked the same way. Your P&L and GST numbers are current at all times, not at month-end.",
+    b: "Books that are always done beat books that are someday done. You'll see profit and GST standing in real time — a huge edge at tax time and when deciding what to do with your money." },
+  { n: "12", icon: "🛒", t: "Supplier bills", s: "photo a receipt → into your books",
+    m: "out",
+    d: "Snap a photo of any supplier receipt or invoice — parts, fuel, tools — and it's automatically read, categorized, and posted to your books as money out. The GST you paid becomes a credit against what you collected.",
+    b: "The same hands-free ease for money out as money in: no shoebox of receipts, no end-of-month data entry marathon, and your GST remittance is accurate to the cent because every purchase is captured." },
 ];
 
 /* money-out station is 12; money-in everything else — color nodes */
@@ -179,6 +283,11 @@ STEPS.forEach((step, i) => {
   const col = nodeColor(step.m);
 
   const g = document.createElementNS(SVG_NS, "g");
+  g.setAttribute("class", "station-group");
+  g.setAttribute("tabindex", "0");
+  g.setAttribute("role", "button");
+  g.setAttribute("aria-label", `Step ${step.n}: ${step.t}. Click for details`);
+  g.dataset.step = i;
 
   // node
   const outer = document.createElementNS(SVG_NS, "rect");   // opaque backer
@@ -248,6 +357,38 @@ arc.setAttribute("fill", "none"); arc.setAttribute("stroke", "#7fb069");
 arc.setAttribute("stroke-width", "1.3"); arc.setAttribute("stroke-dasharray", "2 5");
 arc.setAttribute("stroke-opacity", ".8");
 svg.appendChild(arc);
+
+/* ---------- detail dialog: one at a time, swap on next click ---------- */
+const dback = document.getElementById("dback");
+const dnum = document.getElementById("dnum");
+const dicon = document.getElementById("dicon");
+const dtitle = document.getElementById("dtitle");
+const dwhat = document.getElementById("dwhat");
+const dwhy = document.getElementById("dwhy");
+
+function openStep(i) {
+  const s = STEPS[i];
+  dnum.textContent = "Step " + s.n;
+  dicon.textContent = s.icon;
+  dtitle.textContent = s.t;
+  dwhat.textContent = s.d;
+  dwhy.textContent = s.b;
+  dback.classList.add("open");
+}
+function closeDialog() { dback.classList.remove("open"); }
+
+/* click + keyboard on every station */
+document.querySelectorAll(".station-group").forEach(g => {
+  g.addEventListener("click", () => openStep(+g.dataset.step));
+  g.addEventListener("keydown", e => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openStep(+g.dataset.step); }
+  });
+});
+
+document.getElementById("dclose").addEventListener("click", closeDialog);
+/* click outside the dialog box closes it (but clicks on the wheel stay) */
+dback.addEventListener("click", e => { if (e.target === dback) closeDialog(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeDialog(); });
 </script>
 </body>
 </html>
