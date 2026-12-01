@@ -7,6 +7,12 @@ in a browser and prints/saves as PDF (browser print-to-PDF, no extra deps).
 """
 
 import html
+import os
+
+# Business identity per client instance (env-configurable).
+BUSINESS_NAME = os.getenv("BUSINESS_NAME", "Comox Valley Home Services")
+BUSINESS_REGION = os.getenv("BUSINESS_REGION", "Comox Valley, BC")
+BUSINESS_PHONE = os.getenv("BUSINESS_PHONE", "+1 (778) 909-4293")
 
 DISPATCH_FEE = 75.0
 TAX_RATE = 0.05
@@ -54,7 +60,7 @@ def render_invoice_html(inv: dict) -> str:
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Invoice #{inv_id} — Comox Valley Home Services</title>
+<title>Invoice #{inv_id} — {BUSINESS_NAME}</title>
 <style>
   body {{ font-family: system-ui, sans-serif; color:#111; margin:0; padding:40px; }}
   .head {{ display:flex; justify-content:space-between; align-items:flex-start;
@@ -85,8 +91,8 @@ def render_invoice_html(inv: dict) -> str:
 <body>
   <div class="head">
     <div class="co">
-      <h1>Comox Valley Home Services</h1>
-      <p>Comox Valley, BC &nbsp;•&nbsp; (778) 909-4293</p>
+      <h1>{BUSINESS_NAME}</h1>
+      <p>{BUSINESS_REGION} &nbsp;•&nbsp; {BUSINESS_PHONE}</p>
       <p>GST #12345 6789 RT001</p>
     </div>
     <div class="doc-title">
@@ -125,7 +131,7 @@ def render_invoice_html(inv: dict) -> str:
   {payment_note}
 
   <div class="foot">
-    Invoice #{inv_id} • Comox Valley Home Services • Questions? Call (778) 909-4293
+    Invoice #{inv_id} • {BUSINESS_NAME} • Questions? Call {BUSINESS_PHONE}
   </div>
 </body>
 </html>"""

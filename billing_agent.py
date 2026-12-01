@@ -10,7 +10,7 @@ until the notification channel (Twilio Messaging) is wired in.
 import logging
 
 from db import db
-from sms import send_invoice_notice, send_payment_confirmation, send_sms
+from sms import send_invoice_notice, send_payment_confirmation, send_sms, BUSINESS_NAME
 
 log = logging.getLogger("hermes.billing")
 
@@ -73,7 +73,7 @@ def run_followups(days: int = 3) -> dict:
     for item in overdue:
         job = db.get_job(item["job_id"] or 0) or {}
         sms = send_sms(job.get("customer_phone"),
-                       f"Friendly reminder from Comox Valley Home Services: "
+                       f"Friendly reminder from {BUSINESS_NAME}: "
                        f"invoice #{item['invoice_id']} for ${item['total']:.2f} "
                        f"is {days}+ days past due. Call us to arrange payment.")
         reminders.append({**item, "sms": sms})

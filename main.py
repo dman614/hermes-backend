@@ -77,6 +77,19 @@ if not LLM_AVAILABLE:
 # Base URL for this server (used in TwiML action URLs)
 BASE_URL = os.getenv("BASE_URL", "")  # e.g. https://hermes-backend-8j16.onrender.com
 
+# Per-client identity, injected into the static HTML pages (dashboard, login).
+_BUSINESS_NAME = os.getenv("BUSINESS_NAME", "Comox Valley Home Services")
+_page_cache = {}
+
+
+def _render_page(filename: str) -> str:
+    """Serve an HTML page with {{TOKEN}} placeholders replaced by env values
+    (per-client instance identity). Cached per file — env is fixed at boot."""
+    if filename not in _page_cache:
+        with open(filename, encoding="utf-8") as fh:
+            _page_cache[filename] = fh.read()
+    return _page_cache[filename].replace("{{BUSINESS_NAME}}", _BUSINESS_NAME)
+
 app = FastAPI(
     title="Hermes Lead Capture Agent",
     description="AI agent that answers phone calls and captures job details",
@@ -520,7 +533,7 @@ async def root():
 @app.get("/login")
 async def login_page():
     """Owner sign-in page (styling matches the dashboard)."""
-    return FileResponse("login.html")
+    return Response(content=_render_page("login.html"), media_type="text/html")
 
 class LoginBody(BaseModel):
     password: str
@@ -546,7 +559,7 @@ async def api_logout():
 @app.get("/dashboard")
 async def dashboard():
     """Owner dashboard (single-file UI listing jobs + drive the flow)."""
-    return FileResponse("dashboard.html")
+    return Response(content=_render_page("dashboard.html"), media_type="text/html")
 
 @app.get("/health")
 async def health_check():

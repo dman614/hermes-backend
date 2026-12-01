@@ -19,6 +19,9 @@ TWILIO_ACCOUNT_SID = os.getenv("TWILIO_ACCOUNT_SID", "")
 TWILIO_AUTH_TOKEN = os.getenv("TWILIO_AUTH_TOKEN", "")
 TWILIO_FROM = os.getenv("TWILIO_FROM", "+17789094293")  # the business line
 
+# Each client instance carries its own business identity (env-configurable).
+BUSINESS_NAME = os.getenv("BUSINESS_NAME", "Comox Valley Home Services")
+
 TWILIO_API = "https://api.twilio.com/2010-04-01/Accounts/{sid}/Messages.json"
 
 
@@ -61,7 +64,7 @@ def send_sms(to: str | None, body: str) -> dict:
 
 
 def send_customer_confirmation(phone: str | None, tech_name: str, when: str) -> dict:
-    body = (f"Comox Valley Home Services: your appointment is confirmed "
+    body = (f"{BUSINESS_NAME}: your appointment is confirmed "
             f"for {when} with technician {tech_name}. "
             f"Reply STOP to opt out. See you soon!")
     return send_sms(phone, body)
@@ -71,7 +74,7 @@ def send_quote_notice(phone: str | None, quote_id: int, amount: float,
                       service_type: str = "") -> dict:
     """Tell the customer their quote is ready when the owner sends it."""
     service = f" ({service_type})" if service_type else ""
-    body = (f"Comox Valley Home Services: your quote#{quote_id}{service} is "
+    body = (f"{BUSINESS_NAME}: your quote#{quote_id}{service} is "
             f"ready for ${amount:.2f}. We'll be in touch to book the work, "
             f"or call us back on this line. Reply STOP to opt out.")
     return send_sms(phone, body)
@@ -85,7 +88,7 @@ def send_technician_job_card(phone: str | None, tech_name: str, job_ref: str | N
 
 
 def send_invoice_notice(phone: str | None, invoice_id: int, amount: float) -> dict:
-    body = (f"Comox Valley Home Services: invoice #{invoice_id} for "
+    body = (f"{BUSINESS_NAME}: invoice #{invoice_id} for "
             f"${amount:.2f} is ready. A payment link is coming soon; "
             f"if you have questions call us back on this line."
             if phone else None)
@@ -95,6 +98,6 @@ def send_invoice_notice(phone: str | None, invoice_id: int, amount: float) -> di
 
 
 def send_payment_confirmation(phone: str | None, invoice_id: int, amount: float) -> dict:
-    body = (f"Comox Valley Home Services: payment of ${amount:.2f} for "
+    body = (f"{BUSINESS_NAME}: payment of ${amount:.2f} for "
             f"invoice #{invoice_id} received. Thank you for your business!")
     return send_sms(phone, body)
