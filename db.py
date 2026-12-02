@@ -59,11 +59,26 @@ CREATE TABLE IF NOT EXISTS technicians (
     phone        TEXT,
     max_jobs_per_day INTEGER NOT NULL DEFAULT 3,
     is_active    BOOLEAN NOT NULL DEFAULT TRUE,
-    pin          TEXT NOT NULL DEFAULT '0000'
+    pin          TEXT NOT NULL DEFAULT '0000',
+    skills       JSONB NOT NULL DEFAULT '{}'   -- per-specialty level 1-5, e.g. {"plumbing": 3}
 );
 
 -- live DBs already have technicians without `pin`; add if missing
 ALTER TABLE technicians ADD COLUMN IF NOT EXISTS pin TEXT NOT NULL DEFAULT '0000';
+ALTER TABLE technicians ADD COLUMN IF NOT EXISTS skills JSONB NOT NULL DEFAULT '{}';
+
+CREATE TABLE IF NOT EXISTS client_intake (
+    id           SERIAL PRIMARY KEY,
+    payload      JSONB NOT NULL,               -- the filled questionnaire
+    status       TEXT NOT NULL DEFAULT 'draft',-- draft | applied
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    applied_at   TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS settings (
+    key          TEXT PRIMARY KEY,
+    value        TEXT NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS time_entries (
     id           SERIAL PRIMARY KEY,
@@ -299,13 +314,78 @@ class Database:
         with self.connect() as conn:
             row = conn.execute(
                 """
-                INSERT INTO technicians (name, specialties, phone, max_jobs_per_day)
-                VALUES (%s, %s, %s, %s) RETURNING id, name, specialties, phone
+                INSERT INTO technicians (name, specialties, phone, max_jobs_per_day,
+                                         pin, skills)
+                VALUES (%s, %s, %s, %s, %s, %s)
+                RETURNING id, name, specialties, phone, pin, skills
                 """,
                 (tech["name"], tech.get("specialties", []),
-                 tech.get("phone"), tech.get("max_jobs_per_day", 3)),
+                 tech.get("phone"), tech.get("max_jobs_per_day", 3),
+                 tech.get("pin", "0000"),
+                 json.dumps(tech.get("skills", {}))),
             ).fetchone()
+        result = self._serialize(row)
+        result["skills"] = row["skills"]
+        return result
+
+    # ------------------------------------------------------------------
+    # Client intake (onboarding questionnaire -> auto-import)
+    # ------------------------------------------------------------------
+    def save_intake(self, payload: dict) -> dict:
+        """Store a filled questionnaire as a draft (first row only per DB)."""
+        with self.connect() as conn:
+            existing = conn.execute(
+                "SELECT id FROM client_intake ORDER BY id LIMIT 1").fetchone()
+            if existing:
+                row = conn.execute(
+                    """
+                    UPDATE client_intake
+                    SET payload = %s, status = 'draft', created_at = now()
+                    WHERE id = %s
+                    RETURNING id, status, created_at
+                    """,
+                    (json.dumps(payload), existing["id"]),
+                ).fetchone()
+            else:
+                row = conn.execute(
+                    """
+                    INSERT INTO client_intake (payload) VALUES (%s)
+                    RETURNING id, status, created_at
+                    """,
+                    (json.dumps(payload),),
+                ).fetchone()
         return self._serialize(row)
+
+    def get_intake(self) -> dict | None:
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM client_intake ORDER BY id LIMIT 1").fetchone()
+        if not row:
+            return None
+        d = self._serialize(row)
+        d["payload"] = row["payload"]
+        return d
+
+    def mark_intake_applied(self, intake_id: int) -> bool:
+        with self.connect() as conn:
+            cur = conn.execute(
+                "UPDATE client_intake SET status = 'applied', applied_at = now() "
+                "WHERE id = %s", (intake_id,))
+            return cur.rowcount > 0
+
+    def set_setting(self, key: str, value: str) -> None:
+        with self.connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO settings (key, value) VALUES (%s, %s)
+                ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
+                """, (key, value))
+
+    def get_setting(self, key: str, default: str = "") -> str:
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT value FROM settings WHERE key = %s", (key,)).fetchone()
+        return row["value"] if row else default
 
     def count_technician_appointments(self, technician_id: int, on_date: str) -> int:
         """How many appointments a technician already has on a date (yyyy-mm-dd)."""

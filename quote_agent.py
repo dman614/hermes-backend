@@ -13,7 +13,22 @@ from sms import send_quote_notice
 
 log = logging.getLogger("hermes.quote")
 
-# Your company's markups (from the explainer doc Part 2)
+# Your company's markups (from the explainer doc Part 2).
+# Client-instance overrides live in the settings table (filled by the
+# onboarding questionnaire); constants are the fallback defaults.
+def _rate() -> float:
+    try:
+        return float(db.get_setting("hourly_rate", "") or 0) or HOURLY_RATE
+    except Exception:
+        return HOURLY_RATE
+
+def _dispatch() -> float:
+    try:
+        return float(db.get_setting("dispatch_fee", "") or -1)
+    except Exception:
+        return -1.0
+
+
 HOURLY_RATE = 95.0
 DISPATCH_FEE = 75.0
 TAX_RATE = 0.05  # GST
@@ -45,16 +60,19 @@ def estimate_labor_hours(service_type: str, problem_description: str) -> float:
 
 def calculate_total_cost(service_type: str, problem_description: str,
                          parts_cost: float = 0.0) -> dict:
-    """Full quote math: labor @ HOURLY_RATE, parts, dispatch fee, tax."""
+    """Full quote math: labor @ _rate(), parts, dispatch fee, tax."""
+    rate = _rate()
+    dispatch = _dispatch() if _dispatch() >= 0 else DISPATCH_FEE
     labor_hours = estimate_labor_hours(service_type, problem_description)
-    labor_cost = round(labor_hours * HOURLY_RATE, 2)
-    subtotal = round(labor_cost + parts_cost + DISPATCH_FEE, 2)
+    labor_cost = round(labor_hours * rate, 2)
+    subtotal = round(labor_cost + parts_cost + dispatch, 2)
     tax = round(subtotal * TAX_RATE, 2)
     return {
         "labor_hours": labor_hours,
         "labor_cost": labor_cost,
+        "hourly_rate": rate,
         "parts_cost": round(parts_cost, 2),
-        "dispatch_fee": DISPATCH_FEE,
+        "dispatch_fee": dispatch,
         "subtotal": subtotal,
         "tax_rate": TAX_RATE,
         "tax": tax,

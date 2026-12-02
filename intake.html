@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Getting Started — Client Questionnaire</title>
+<style>
+  :root {
+    --bg: #141210; --card: #1c1917; --line: #332e2a;
+    --text: #f3efe6; --muted: #a39a89; --copper: #d18a4a; --ok: #7fb069; --bad: #c0504d;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: system-ui, sans-serif; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 34px 18px 60px; }
+  header { text-align: center; margin-bottom: 30px; }
+  header .eyebrow { font-size: 11px; letter-spacing: 2.5px; text-transform: uppercase; color: var(--copper); }
+  header h1 { font-family: Georgia, serif; font-weight: 500; margin-top: 8px; font-size: 1.9rem; }
+  header p { color: var(--muted); margin-top: 10px; font-size: 14px; }
+
+  .sec { margin-top: 30px; }
+  .sec h2 { font-size: 15px; color: var(--copper); letter-spacing: 1px; text-transform: uppercase; margin-bottom: 12px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+  .card + .card { margin-top: 12px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 5px; }
+  input[type=text], input[type=tel], input[type=number], select {
+    width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--text); font-size: 14px;
+  }
+  .row { display: flex; gap: 12px; }
+  .row > div { flex: 1; }
+  .skills { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .skills button {
+    padding: 8px 12px; border-radius: 999px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--muted); font-size: 13px; cursor: pointer;
+  }
+  .skills button.on { background: var(--copper); color: #fff; border-color: var(--copper); }
+  .tech { border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-top: 12px; background: #191614; }
+  .tech .t-head { display: flex; justify-content: space-between; align-items: center; }
+  .tech .rm { background: none; border: 1px solid var(--line); color: var(--bad); border-radius: 8px; padding: 5px 10px; cursor: pointer; font-size: 12px; }
+  .level { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+  .level span { font-size: 12.5px; color: var(--muted); }
+  .level input[type=range] { flex: 1; accent-color: var(--copper); }
+  .level output { font-weight: 700; color: var(--copper); width: 20px; text-align: center; }
+  .addtech { margin-top: 12px; width: 100%; padding: 12px; border: 1px dashed var(--line);
+    background: transparent; color: var(--muted); border-radius: 10px; cursor: pointer; font-size: 14px; }
+  .submit { margin-top: 28px; width: 100%; padding: 16px; border: 0; border-radius: 12px;
+    background: var(--copper); color: #fff; font-size: 16px; font-weight: 700; cursor: pointer; }
+  .msg { margin-top: 14px; text-align: center; font-size: 14px; min-height: 20px; }
+  .msg.ok { color: var(--ok); } .msg.bad { color: var(--bad); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Full Circle Business Automation</div>
+    <h1>Getting your business set up</h1>
+    <p>Fill this in once — it configures your dashboard, technicians and pricing.
+       Takes about 10 minutes. You can save and come back.</p>
+  </header>
+
+  <form id="intake">
+    <section class="sec">
+      <h2>1 · Your business</h2>
+      <div class="card">
+        <label>Business name</label>
+        <input type="text" id="biz_name" required placeholder="e.g. Island Plumbing Co.">
+        <div class="row">
+          <div><label>Hourly labour rate ($CAD)</label><input type="number" id="hourly" step="0.01" min="1" placeholder="95"></div>
+          <div><label>Dispatch fee ($CAD, 0 if none)</label><input type="number" id="dispatch" step="0.01" min="0" placeholder="75"></div>
+        </div>
+        <div class="row">
+          <div><label>Service area</label><input type="text" id="area" placeholder="Comox Valley"></div>
+          <div><label>Owner mobile (SMS alerts)</label><input type="tel" id="owner_phone" placeholder="+1..."></div>
+        </div>
+        <label>Services offered</label>
+        <div class="skills" id="services"></div>
+      </div>
+    </section>
+
+    <section class="sec">
+      <h2>2 · Your technicians</h2>
+      <div class="card" id="techs"></div>
+      <button type="button" class="addtech" id="addTech">+ Add a technician</button>
+    </section>
+
+    <button type="submit" class="submit" id="go">Save & import into the system</button>
+    <div class="msg" id="msg"></div>
+  </form>
+</div>
+
+<script>
+const SERVICES = ["Plumbing", "HVAC", "Electrical"];
+const SKILLS = ["1 — Trainee", "2 — Apprentice", "3 — Journeyman", "4 — Senior", "5 — Lead"];
+
+/* service picker chips */
+const svcBox = document.getElementById("services");
+const chosenSvc = new Set();
+SERVICES.forEach(s => {
+  const b = document.createElement("button");
+  b.type = "button"; b.textContent = s;
+  b.onclick = () => {
+    if (chosenSvc.has(s)) { chosenSvc.delete(s); b.classList.remove("on"); }
+    else { chosenSvc.add(s); b.classList.add("on"); }
+  };
+  svcBox.appendChild(b);
+});
+
+/* technician rows: name, phone, trade checkboxes, skill level slider */
+const techBox = document.getElementById("techs");
+let techCount = 0;
+function addTechRow(data = {}) {
+  const div = document.createElement("div"); div.className = "tech";
+  div.innerHTML = `
+    <div class="t-head">
+      <strong>Technician ${techCount + 1}</strong>
+      <button type="button" class="rm">Remove</button>
+    </div>
+    <div class="row">
+      <div><label>Name</label><input type="text" class="t-name" value="${data.name || ""}" placeholder="Full name"></div>
+      <div><label>Mobile</label><input type="tel" class="t-phone" value="${data.phone || ""}" placeholder="+1..."></div>
+    </div>
+    <label>Trades they can do</label>
+    <div class="skills t-trades"></div>
+    <div class="level">
+      <span style="white-space:nowrap">Skill level:</span>
+      <input type="range" class="t-skill" min="1" max="5" value="${data.skill || 3}">
+      <output class="t-skill-out">3</output>
+      <span class="t-skill-label" style="font-size:11.5px;color:var(--muted)">Journeyman</span>
+    </div>`;
+  const trades = div.querySelector(".t-trades");
+  const sel = new Set(data.trades || []);
+  SERVICES.forEach(s => {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = s;
+    if (sel.has(s)) b.classList.add("on");
+    b.onclick = () => { if (sel.has(s)) { sel.delete(s); b.classList.remove("on"); } else { sel.add(s); b.classList.add("on"); } };
+    trades.appendChild(b);
+  });
+  const slider = div.querySelector(".t-skill"), out = div.querySelector(".t-skill-out"), lab = div.querySelector(".t-skill-label");
+  const sync = () => { out.value = slider.value; lab.textContent = SKILLS[slider.value - 1].split("—")[1].trim(); };
+  slider.oninput = sync;
+  div.querySelector(".rm").onclick = () => { div.remove(); techCount--; };
+  div.dataset.trades = () => [...sel];
+  techBox.appendChild(div);
+  techCount++;
+  return div;
+}
+document.getElementById("addTech").onclick = () => addTechRow();
+
+/* prefill one empty tech so the client sees the pattern */
+addTechRow();
+
+document.getElementById("intake").onsubmit = async (e) => {
+  e.preventDefault();
+  const msg = document.getElementById("msg");
+  const techs = [...techBox.querySelectorAll(".tech")].map(t => ({
+    name: t.querySelector(".t-name").value.trim(),
+    phone: t.querySelector(".t-phone").value.trim(),
+    trades: typeof t.dataset.trades === "function" ? t.dataset.trades() : [],
+    skill: +t.querySelector(".t-skill").value,
+  })).filter(t => t.name);
+  const payload = {
+    business_name: document.getElementById("biz_name").value.trim(),
+    hourly_rate: parseFloat(document.getElementById("hourly").value || 0),
+    dispatch_fee: parseFloat(document.getElementById("dispatch").value || 0),
+    service_area: document.getElementById("area").value.trim(),
+    owner_phone: document.getElementById("owner_phone").value.trim(),
+    services: [...chosenSvc],
+    technicians: techs,
+  };
+  if (!payload.business_name) { msg.className = "msg bad"; msg.textContent = "Business name is required."; return; }
+  msg.className = ""; msg.textContent = "Saving…";
+  try {
+    const r = await fetch("/api/intake/submit", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(payload),
+    });
+    const d = await r.json();
+    if (d.success) {
+      msg.className = "msg ok";
+      msg.textContent = `Saved! ${d.technicians_created} technician(s) imported, pricing configured. A Full Circle team member will confirm your voice, greeting and number porting.`;
+    } else { msg.className = "msg bad"; msg.textContent = d.error || "Save failed"; }
+  } catch { msg.className = "msg bad"; msg.textContent = "Network error — try again."; }
+};
+</script>
+</body>
+</html>

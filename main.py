@@ -817,6 +817,69 @@ async def wheel_page():
     """Client-facing 'call to cash' full-circle diagram (sales visual)."""
     return FileResponse("wheel.html")
 
+@app.get("/intake")
+async def intake_page():
+    """Client onboarding questionnaire (fills technicians + business settings)."""
+    return FileResponse("intake.html")
+
+class IntakeBody(BaseModel):
+    business_name: str = ""
+    hourly_rate: float = 0
+    dispatch_fee: float = 0
+    service_area: str = ""
+    owner_phone: str = ""
+    services: list = []
+    technicians: list = []
+
+@app.post("/api/intake/submit")
+async def intake_submit(body: IntakeBody):
+    """Store the questionnaire, then auto-import: create technicians with
+    PINs + per-trade skill levels, save business pricing settings."""
+    if not db.available:
+        return {"success": False, "error": "no database configured"}
+    payload = body.model_dump()
+
+    # persist draft first
+    intake = db.save_intake(payload)
+
+    # 1) business pricing -> settings table (survives restarts, read by quote engine)
+    if body.hourly_rate > 0:
+        db.set_setting("hourly_rate", str(body.hourly_rate))
+    if body.dispatch_fee >= 0:
+        db.set_setting("dispatch_fee", str(body.dispatch_fee))
+    db.set_setting("business_name", body.business_name)
+    db.set_setting("service_area", body.service_area)
+    db.set_setting("owner_phone", body.owner_phone)
+
+    # 2) technicians -> tech table with PIN + skills map
+    import secrets as _sec
+    created = []
+    for t in body.technicians:
+        if not t.get("name"):
+            continue
+        trades = [x.lower() for x in t.get("trades", []) if x]
+        skills = {trade: int(t.get("skill") or 3) for trade in trades}
+        pin = str(_sec.randbelow(9000) + 1000).zfill(4)
+        tech = db.create_technician({
+            "name": t["name"],
+            "phone": t.get("phone", ""),
+            "specialties": trades,
+            "max_jobs_per_day": 3,
+            "pin": pin,
+            "skills": skills,
+        })
+        created.append({"id": tech["id"], "name": tech["name"],
+                        "pin": pin, "specialties": trades,
+                        "skills": skills})
+    db.mark_intake_applied(intake["id"])
+
+    return {"success": True, "intake_id": intake["id"],
+            "technicians_created": len(created),
+            "technicians": created,
+            "next_steps": ["Confirm AI voice + greeting (we send samples)",
+                           "Phone number: port or new (we start this)",
+                           "ElevenLabs agent prompt finalized"]}
+
 class TechLoginBody(BaseModel):
     pin: str
 
