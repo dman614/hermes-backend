@@ -712,6 +712,13 @@ async def set_pin(tech_id: int, pin: str):
     ok = db.set_technician_pin(tech_id, pin)
     return {"success": ok, "technician_id": tech_id}
 
+@app.post("/api/technicians/{tech_id}/delete")
+async def delete_tech(tech_id: int):
+    """Remove a technician (housekeeping, e.g. after intake test data)."""
+    with db.connect() as conn:
+        cur = conn.execute("DELETE FROM technicians WHERE id = %s", (tech_id,))
+        return {"deleted": cur.rowcount}
+
 @app.post("/api/jobs/{job_id}/schedule")
 async def book_job(job_id: int, when: str = "", technician_id: int = 0):
     """Scheduling Agent: book the best available tech for the job."""
