@@ -688,8 +688,15 @@ async def update_job_phone(job_id: int, phone: str):
     return {"success": True, "job_id": job_id, "customer_phone": phone}
 
 @app.get("/api/parts/search")
-async def parts_search(q: str = "", category: str = "", limit: int = 20):
-    """Parts catalog search (Agent 2 tool): description or part number."""
+async def parts_search(request: Request, q: str = "", category: str = "", limit: int = 20):
+    """Parts catalog search (Agent 2 tool): description or part number.
+
+    Authorized by owner session OR a technician bearer token (the tech app
+    searches parts on site to build the job's parts list).
+    """
+    if not (auth.is_authenticated(request) or _tech_from_token(request)):
+        return Response(content=json.dumps({"detail": "Not authenticated"}),
+                        status_code=401, media_type="application/json")
     results = db.search_parts(query=q, category=category, limit=limit)
     return {"parts": results, "count": len(results)}
 

@@ -112,6 +112,7 @@ PUBLIC_PREFIXES = (
     "/invoices/",         # invoice pages (route checks view-token vs owner)
     "/pay/",              # customer payment page (token-gated)
     "/api/invoices/",     # invoice API (route checks owner vs token)
+    "/api/parts/",       # parts search (route checks owner vs tech token)
 )
 
 
