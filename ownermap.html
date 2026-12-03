@@ -254,6 +254,7 @@ function layout() {
 function render() {
   layout();
   svg.innerHTML = "";
+  canvas.querySelectorAll(".node").forEach(n => n.remove());  // drop stale nodes
   nodes = [];
 
   // center
