@@ -290,17 +290,17 @@ function makeNode(kind, text, x, y, bi, ci, who) {
   txt.textContent = text;
   el.appendChild(txt);
 
+  let ab = null, xb = null;
   if (kind !== "center") {
-    const ab = document.createElement("button");
+    ab = document.createElement("button");
     ab.className = "abtn"; ab.textContent = "+"; ab.title = "Add step";
     ab.onclick = (e) => { e.stopPropagation(); addChild(bi, ci); };
     el.appendChild(ab);
-    const xb = document.createElement("button");
+    xb = document.createElement("button");
     xb.className = "xbtn"; xb.textContent = "✕"; xb.title = "Remove";
     xb.onclick = (e) => { e.stopPropagation(); removeNode(bi, ci); };
     el.appendChild(xb);
   }
-
   // double-click to edit
   txt.addEventListener("dblclick", (e) => {
     e.stopPropagation();
