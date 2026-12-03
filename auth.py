@@ -111,6 +111,7 @@ PUBLIC_PREFIXES = (
     "/api/intake/",       # intake submit (public — client's first touch)
     "/invoices/",         # invoice pages (route checks view-token vs owner)
     "/pay/",              # customer payment page (token-gated)
+    "/api/invoices/",     # invoice API (route checks owner vs token)
 )
 
 
