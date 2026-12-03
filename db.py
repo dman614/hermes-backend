@@ -106,8 +106,12 @@ CREATE TABLE IF NOT EXISTS invoices (
     status       TEXT NOT NULL DEFAULT 'sent',       -- sent | paid | overdue
     paid_amount  NUMERIC(10,2) NOT NULL DEFAULT 0,
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
-    paid_at      TIMESTAMPTZ
+    paid_at      TIMESTAMPTZ,
+    view_token   TEXT NOT NULL DEFAULT ''
 );
+
+-- live DBs already have invoices without `view_token`; add if missing
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS view_token TEXT NOT NULL DEFAULT '';
 
 CREATE TABLE IF NOT EXISTS parts (
     id           SERIAL PRIMARY KEY,
@@ -440,13 +444,15 @@ class Database:
     # Invoices / Payments
     # ------------------------------------------------------------------
     def create_invoice(self, job_id: int, total: float, status: str = "sent") -> dict:
+        import secrets as _sec
+        token = _sec.token_urlsafe(16)
         with self.connect() as conn:
             row = conn.execute(
                 """
-                INSERT INTO invoices (job_id, total, status)
-                VALUES (%s, %s, %s) RETURNING id, job_id, total, status, created_at
+                INSERT INTO invoices (job_id, total, status, view_token)
+                VALUES (%s, %s, %s, %s) RETURNING id, job_id, total, status, created_at, view_token
                 """,
-                (job_id, total, status),
+                (job_id, total, status, token),
             ).fetchone()
         return self._serialize(row)
 
@@ -492,12 +498,29 @@ class Database:
     def overdue_invoices(self, days: int = 3) -> list:
         with self.connect() as conn:
             rows = conn.execute(
-                """
-                SELECT * FROM invoices
-                WHERE status = 'sent' AND created_at < now() - make_interval(days => %s)
-                """,
-                (days,),
-            ).fetchall()
+                    """
+                    SELECT * FROM invoices
+                    WHERE status = 'sent' AND created_at < now() - make_interval(days => %s)
+                    """,
+                    (days,),
+                ).fetchall()
+        return [self._serialize(r) for r in rows]
+
+    def paid_invoices_since(self, since: str = "") -> list:
+        """Paid invoices joined with their job (for the accounting sync)."""
+        sql = """
+            SELECT i.id AS invoice_id, i.total, i.paid_amount, i.paid_at,
+                   i.created_at, j.customer_name, j.service_type, j.job_ref
+            FROM invoices i JOIN jobs j ON j.id = i.job_id
+            WHERE i.status = 'paid'
+        """
+        params = []
+        if since:
+            sql += " AND i.paid_at > %s"
+            params.append(since)
+        sql += " ORDER BY i.paid_at"
+        with self.connect() as conn:
+            rows = conn.execute(sql, params).fetchall()
         return [self._serialize(r) for r in rows]
 
     def delete_jobs(self, ids: list) -> int:

@@ -27,7 +27,8 @@ def generate_invoice(job_id: int, total: float | None = None) -> dict:
 
     invoice = db.create_invoice(job_id, float(amount), status="sent")
     db.update_job(job_id, {"status": "invoiced", "invoice_id": invoice["id"]})
-    sms = send_invoice_notice(job.get("customer_phone"), invoice["id"], float(amount))
+    sms = send_invoice_notice(job.get("customer_phone"), invoice["id"], float(amount),
+                                  view_token=invoice.get("view_token", ""))
     log.info("Invoice created: #%s for job %s ($%.2f)",
              invoice["id"], job_id, amount)
     return {

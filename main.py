@@ -14,7 +14,7 @@ from datetime import datetime
 from typing import Optional
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import Response, FileResponse
+from fastapi.responses import Response, FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from dotenv import load_dotenv
@@ -26,6 +26,7 @@ from billing_agent import generate_invoice, record_payment, run_followups, find_
 from invoice_view import render_invoice_html
 from voice_bridge import register_end_callback, handle_twilio_stream
 from eleven_sync import sync_new_conversations
+from sms import send_sms
 import auth as auth
 
 load_dotenv()
@@ -470,6 +471,59 @@ async def handle_incoming_call(request: Request):
 
 
 @app.post("/webhook/call/recording")
+@app.post("/webhook/sms")
+async def sms_reply(request: Request):
+    """Twilio Messaging webhook: customer replies to a quote/invoice SMS.
+
+    Matches the sender's phone to the most recent 'sent' quote for that
+    customer; a yes/approve reply marks the quote accepted and notifies
+    the owner. Unknown numbers are logged and ignored.
+    """
+    form = await request.form()
+    from_phone = str(form.get("From", ""))
+    body = (str(form.get("Body", "")) or "").strip().lower()
+    log.info("SMS reply from %s: %s", from_phone, body[:80])
+
+    if not from_phone:
+        return Response(content="<Response></Response>", media_type="application/xml")
+
+    # find the customer's most recent sent quote
+    jobs = db.list_jobs(limit=200)
+    match = None
+    for j in jobs:
+        if (j.get("customer_phone") or "").replace(" ", "") == from_phone.replace(" ", ""):
+            quotes = db.get_quotes_for_job(j["id"])
+            sent = [q for q in quotes if q.get("status") == "sent"]
+            if sent:
+                match = (j, sent[0])
+                break
+
+    if not match:
+        log.info("no sent quote for %s — ignoring", from_phone)
+        return Response(content="<Response></Response>", media_type="application/xml")
+
+    job, quote = match
+    yes_words = ("yes", "ok", "okay", "approve", "approved", "book", "book it",
+                 "go ahead", "sounds good", "confirm", "y", "yeah", "do it")
+    if any(w in body for w in yes_words):
+        db.update_quote_status(quote["id"], "approved")
+        db.update_job(job["id"], {"status": "quote_sent"})
+        owner = os.getenv("OWNER_PHONE", "")
+        if owner:
+            send_sms(owner, f"✅ {job.get('customer_name')} approved quote "
+                             f"#{quote['id']} (${quote.get('total')}) by text.")
+        log.info("quote %s approved by SMS reply", quote["id"])
+        reply = (f"Thanks {job.get('customer_name')}! Your quote is approved — "
+                 f"we'll confirm your appointment shortly.")
+    else:
+        reply = (f"Thanks for your message! We've passed it to the team — "
+                 f"we'll be in touch shortly.")
+    return Response(
+            content=f"<Response><Message>{reply}</Message></Response>",
+            media_type="application/xml")
+
+
+@app.post("/webhook/call/recording")
 @app.post("/api/calls/recording")
 async def handle_recording(request: Request):
     """
@@ -752,16 +806,87 @@ async def get_invoice(invoice_id: int):
     return {"success": True, "invoice": inv}
 
 @app.get("/invoices/{invoice_id}")
-async def invoice_page(invoice_id: int):
-    """Print-ready HTML invoice (browser print = PDF)."""
+async def invoice_page(request: Request, invoice_id: int, t: str = ""):
+    """Print-ready HTML invoice (browser print = PDF).
+
+    Public with a valid view token (?t=...) so the customer can open the
+    invoice from the SMS link; owner sessions (cookie) also work.
+    """
     inv = db.get_invoice_with_job(invoice_id)
     if not inv:
         return Response(content="Invoice not found", status_code=404)
-    return Response(content=render_invoice_html(inv), media_type="text/html")
+    # token check (customer link) OR owner session
+    if t and inv.get("view_token") and t == inv["view_token"]:
+        return Response(content=render_invoice_html(inv), media_type="text/html")
+    if auth.is_authenticated(request):
+        return Response(content=render_invoice_html(inv), media_type="text/html")
+    return RedirectResponse("/login", status_code=302)
+
+@app.get("/pay/{invoice_id}")
+async def pay_page(request: Request, invoice_id: int, t: str = ""):
+    """Customer payment page (token-gated): shows the amount and lets the
+    customer confirm an e-transfer, which marks the invoice paid and
+    notifies the owner. (Stripe/online card comes later.)"""
+    inv = db.get_invoice_with_job(invoice_id)
+    if not inv:
+        return Response(content="Invoice not found", status_code=404)
+    if not (t and inv.get("view_token") and t == inv["view_token"]):
+        return RedirectResponse("/login", status_code=302)
+    amount = float(inv.get("total") or 0)
+    paid = inv.get("status") == "paid"
+    html = f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pay invoice #{invoice_id}</title>
+<style>
+  body {{ font-family: system-ui, sans-serif; background:#f5f1e8; color:#1a1713;
+         display:flex; align-items:center; justify-content:center; min-height:100vh; margin:0; }}
+  .card {{ background:#fff; border:1px solid #d8cdb6; border-radius:16px;
+          padding:36px 32px; max-width:420px; width:92%; text-align:center; }}
+  h1 {{ font-size:20px; margin:0 0 6px; }}
+  .amt {{ font-size:40px; font-weight:800; color:#b2672f; margin:18px 0 6px; }}
+  .sub {{ color:#736a5a; font-size:14px; }}
+  .btn {{ display:block; width:100%; padding:15px; margin-top:22px; border:0;
+         border-radius:10px; background:#b2672f; color:#fff; font-size:16px;
+         font-weight:700; cursor:pointer; }}
+  .btn:disabled {{ background:#8a8a8a; cursor:default; }}
+  .ok {{ color:#2e7d32; font-weight:700; margin-top:16px; }}
+</style></head><body>
+<div class="card">
+  <h1>Invoice #{invoice_id}</h1>
+  <div class="amt">${amount:,.2f}</div>
+  <div class="sub">Comox Valley Home Services · {inv.get('customer_name') or ''}</div>
+  <div class="sub" style="margin-top:8px">E-transfer to <b>payments@yourbusiness.ca</b> — then confirm below.</div>
+  <button class="btn" id="pay" {'disabled' if paid else ''}>{'✓ Paid — thank you!' if paid else 'I have sent the e-transfer'}</button>
+  <div class="ok" id="msg"></div>
+</div>
+<script>
+document.getElementById('pay').onclick = async () => {{
+  const r = await fetch('/api/invoices/{invoice_id}/pay?t={t}', {{method:'POST'}});
+  const d = await r.json();
+  if (d.success) {{ document.getElementById('msg').textContent = 'Payment recorded — thank you!';
+    document.getElementById('pay').disabled = true; document.getElementById('pay').textContent = '✓ Paid — thank you!'; }}
+  else {{ document.getElementById('msg').textContent = d.error || 'Something went wrong — call us.'; }}
+}};
+</script>
+</body></html>"""
+    return Response(content=html, media_type="text/html")
 
 @app.post("/api/invoices/{invoice_id}/pay")
-async def pay_invoice(invoice_id: int, amount: float = 0):
-    """Record payment against an invoice."""
+async def pay_invoice(request: Request, invoice_id: int, amount: float = 0, t: str = ""):
+    """Record payment against an invoice.
+
+    Owner session OR the customer's view token (?t=...) authorizes this —
+    the customer's payment page calls it with their token.
+    """
+    inv = db.get_invoice(invoice_id)
+    if not inv:
+        return {"success": False, "error": f"Invoice {invoice_id} not found"}
+    authed = auth.is_authenticated(request) or (
+        t and inv.get("view_token") and t == inv["view_token"])
+    if not authed:
+        return Response(content=json.dumps({"detail": "Not authenticated"}),
+                        status_code=401, media_type="application/json")
     try:
         result = record_payment(invoice_id, amount=amount if amount else None)
         return {"success": True, **result}
@@ -773,6 +898,17 @@ async def overdue(days: int = 3):
     """Invoices needing payment reminders."""
     items = find_overdue(days)
     return {"overdue": items, "count": len(items)}
+
+@app.get("/api/accounting/export")
+async def accounting_export(since: str = ""):
+    """Paid invoices for the accounting sync (owner dashboard -> spreadsheet).
+
+    The local sync script (sync_books.py) pulls this and appends rows to the
+    Sales sheet of the accounting workbook. `since` = ISO timestamp to only
+    fetch invoices paid after a given point (incremental sync).
+    """
+    rows = db.paid_invoices_since(since=since)
+    return {"invoices": rows, "count": len(rows)}
 
 @app.post("/api/followups/run")
 async def run_followups_endpoint():

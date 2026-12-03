@@ -85,7 +85,7 @@ def set_session_cookie(response: Response) -> Response:
         httponly=True,
         samesite="lax",
         secure=False,   # Render serves https in production; keep lax for local http
-    )
+)
     return response
 
 
@@ -109,6 +109,8 @@ PUBLIC_PREFIXES = (
     "/wheel",             # client-facing sales diagram (public by design)
     "/intake",            # client onboarding questionnaire (public by design)
     "/api/intake/",       # intake submit (public — client's first touch)
+    "/invoices/",         # invoice pages (route checks view-token vs owner)
+    "/pay/",              # customer payment page (token-gated)
 )
 
 

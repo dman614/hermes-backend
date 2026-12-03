@@ -87,10 +87,16 @@ def send_technician_job_card(phone: str | None, tech_name: str, job_ref: str | N
     return send_sms(phone, body)
 
 
-def send_invoice_notice(phone: str | None, invoice_id: int, amount: float) -> dict:
+def send_invoice_notice(phone: str | None, invoice_id: int, amount: float,
+                        view_token: str = "") -> dict:
+    link = ""
+    if view_token:
+        base = os.getenv("BASE_URL", "").rstrip("/")
+        if base:
+            link = f" View it here: {base}/invoices/{invoice_id}?t={view_token}"
     body = (f"{BUSINESS_NAME}: invoice #{invoice_id} for "
-            f"${amount:.2f} is ready. A payment link is coming soon; "
-            f"if you have questions call us back on this line."
+            f"${amount:.2f} is ready.{link} "
+            f"Reply STOP to opt out."
             if phone else None)
     if not body:
         return {"sent": False, "error": "no recipient"}
