@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Wheel — Owner's View (editable mind map)</title>
+<style>
+  :root {
+    --bg: #171310; --card: #221b15; --line: #3a2f26;
+    --gold: #e6b45a; --gold-dim: #f0d9a8; --green: #7fb069; --green-dim: #bcd7ac;
+    --copper: #c97b4a; --text: #e8e0d4; --muted: #9a8d7c;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+  }
+
+  /* ---------- top bar ---------- */
+  #bar {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 10px 16px; background: #1d1712; border-bottom: 1px solid var(--line);
+    position: relative; z-index: 5;
+  }
+  #bar h1 { font-size: 15px; font-weight: 700; letter-spacing: .3px; color: var(--gold-dim); }
+  #bar .sub { font-size: 12px; color: var(--muted); }
+  #bar .spacer { flex: 1; }
+  .btn {
+    padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px;
+    background: #2a211a; color: var(--text); font-size: 12px; cursor: pointer;
+    transition: background .15s;
+  }
+  .btn:hover { background: #3a2f26; }
+  .btn.primary { background: var(--copper); border-color: var(--copper); color: #fff; font-weight: 600; }
+  .btn.primary:hover { background: #d98a55; }
+  #saved { font-size: 11px; color: var(--green-dim); opacity: 0; transition: opacity .4s; }
+  #saved.show { opacity: 1; }
+
+  /* ---------- legend ---------- */
+  #legend {
+    display: flex; gap: 18px; align-items: center;
+    padding: 6px 16px; background: #1a1510; border-bottom: 1px solid var(--line);
+    font-size: 12px; color: var(--muted); position: relative; z-index: 5;
+  }
+  #legend .lg { display: flex; align-items: center; gap: 6px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .dot.you { background: var(--green); }
+  .dot.auto { background: var(--gold); }
+  .dot.center { background: var(--copper); }
+  #legend .hint { margin-left: auto; color: var(--muted); font-size: 11px; }
+
+  /* ---------- canvas ---------- */
+  #canvas {
+    position: relative; width: 100%; height: calc(100% - 92px);
+    overflow: hidden; cursor: grab;
+  }
+  #canvas.dragging { cursor: grabbing; }
+  #svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #svg line { stroke: #4a3d30; stroke-width: 2; }
+
+  /* ---------- nodes ---------- */
+  .node {
+    position: absolute; transform: translate(-50%, -50%);
+    padding: 8px 14px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--card); color: var(--text); font-size: 13px;
+    min-width: 40px; text-align: center; cursor: grab; user-select: none;
+    box-shadow: 0 2px 8px rgba(0,0,0,.35); z-index: 2;
+    transition: box-shadow .15s, border-color .15s;
+  }
+  .node:hover { border-color: var(--copper); box-shadow: 0 4px 14px rgba(0,0,0,.5); }
+  .node.selected { border-color: var(--copper); box-shadow: 0 0 0 2px rgba(201,123,74,.35); }
+  .node.center {
+    background: linear-gradient(135deg, #2a211a, #3a2a1c);
+    border: 2px solid var(--copper); font-size: 15px; font-weight: 700;
+    color: #f5e6d2; padding: 14px 22px; border-radius: 14px;
+  }
+  .node.branch { border-color: rgba(230,180,90,.45); font-weight: 600; }
+  .node.child { font-size: 12px; padding: 6px 10px; }
+  .node .tag {
+    display: inline-block; font-size: 9px; font-weight: 700; letter-spacing: .8px;
+    padding: 1px 6px; border-radius: 8px; margin-right: 6px; vertical-align: 1px;
+  }
+  .tag.you { background: rgba(127,176,105,.18); color: var(--green-dim); border: 1px solid rgba(127,176,105,.5); }
+  .tag.auto { background: rgba(230,180,90,.15); color: var(--gold-dim); border: 1px solid rgba(230,180,90,.45); }
+  .node .txt { outline: none; min-width: 8px; display: inline-block; }
+  .node .txt:focus { border-bottom: 1px dashed var(--copper); }
+  .node .xbtn, .node .abtn {
+    position: absolute; width: 18px; height: 18px; border-radius: 50%;
+    border: 1px solid var(--line); background: #2a211a; color: var(--muted);
+    font-size: 11px; line-height: 16px; text-align: center; cursor: pointer;
+    display: none; z-index: 6;
+  }
+  .node:hover .xbtn, .node:hover .abtn { display: block; }
+  .node .xbtn { top: -8px; right: -8px; }
+  .node .xbtn:hover { background: #7a2e2e; color: #fff; border-color: #a33; }
+  .node .abtn { bottom: -8px; right: -8px; }
+  .node .abtn:hover { background: var(--copper); color: #fff; border-color: var(--copper); }
+  .node.center .xbtn, .node.center .abtn { display: none; }
+
+  /* ---------- help popover ---------- */
+  #help {
+    position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+    background: #221b15; border: 1px solid var(--line); border-radius: 10px;
+    padding: 10px 16px; font-size: 12px; color: var(--muted); z-index: 20;
+    box-shadow: 0 6px 20px rgba(0,0,0,.5); max-width: 90vw; text-align: center;
+  }
+  #help b { color: var(--gold-dim); }
+  #help .close { position: absolute; top: 4px; right: 8px; cursor: pointer; color: var(--muted); font-size: 14px; }
+  #help .close:hover { color: #fff; }
+</style>
+</head>
+<body>
+
+<div id="bar">
+  <h1>🛞 The Wheel — Owner's View</h1>
+  <span class="sub">editable mind map · every step, who does it</span>
+  <span class="spacer"></span>
+  <span id="saved">✓ saved</span>
+  <button class="btn" id="btnExport">⬇ Export</button>
+  <button class="btn" id="btnImport">⬆ Import</button>
+  <button class="btn" id="btnMd">📄 Markdown</button>
+  <button class="btn" id="btnReset">↺ Reset</button>
+  <input type="file" id="fileInput" accept=".json" style="display:none">
+</div>
+
+<div id="legend">
+  <span class="lg"><span class="dot center"></span> The wheel (you own it)</span>
+  <span class="lg"><span class="dot you"></span> <b style="color:var(--green-dim)">YOU</b> — your action</span>
+  <span class="lg"><span class="dot auto"></span> <b style="color:var(--gold-dim)">AUTO</b> — system does it</span>
+  <span class="hint">double-click text to edit · hover a node for + / ✕ · drag to move</span>
+</div>
+
+<div id="canvas">
+  <svg id="svg"></svg>
+</div>
+
+<div id="help">
+  <span class="close" id="helpClose">✕</span>
+  <b>Double-click</b> any text to edit it &nbsp;·&nbsp; hover a node for <b>+</b> (add step) and <b>✕</b> (remove) &nbsp;·&nbsp; <b>drag</b> to reposition &nbsp;·&nbsp; everything saves automatically in your browser
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+   The Wheel — Owner's View · editable mind map
+   Self-contained, zero dependencies, saves to localStorage.
+   ============================================================ */
+
+const canvas = document.getElementById("canvas");
+const svg = document.getElementById("svg");
+const NS = "http://www.w3.org/2000/svg";
+const STORE_KEY = "ownermap_v1";
+
+/* ---------- default map: the 12 steps from the owner's seat ---------- */
+const DEFAULT = {
+  center: "The Wheel — Owner's View",
+  branches: [
+    { text: "📞 Call comes in", kids: [
+      { text: "Answered 24/7 — never voicemail", who: "auto" },
+      { text: "You get an SMS alert", who: "you" },
+    ]},
+    { text: "🗣️ Bill answers", kids: [
+      { text: "AI receptionist, sounds like your company", who: "auto" },
+      { text: "Trained on your services & hours", who: "auto" },
+    ]},
+    { text: "✍️ Details captured", kids: [
+      { text: "Name · address · problem · urgency", who: "auto" },
+      { text: "Structured & stored instantly", who: "auto" },
+    ]},
+    { text: "📱 Job on dashboard", kids: [
+      { text: "You see every lead, timestamped", who: "you" },
+      { text: "You prioritize — emergency first", who: "you" },
+    ]},
+    { text: "💰 Quote generated", kids: [
+      { text: "Real parts prices + your labour rate", who: "auto" },
+      { text: "You approve the number", who: "you" },
+    ]},
+    { text: "💬 Sent by text", kids: [
+      { text: "Customer replies “yes” to approve", who: "auto" },
+      { text: "Automatic friendly follow-up", who: "auto" },
+    ]},
+    { text: "📅 Job scheduled", kids: [
+      { text: "You pick the date", who: "you" },
+      { text: "Right tech gets the job card on their phone", who: "auto" },
+    ]},
+    { text: "🔧 Work tracked", kids: [
+      { text: "One-tap timer = true hours per job", who: "auto" },
+      { text: "Lunch & breaks pause automatically", who: "auto" },
+    ]},
+    { text: "🧾 Invoice created", kids: [
+      { text: "Auto at completion — line items, tax", who: "auto" },
+      { text: "You review & send", who: "you" },
+    ]},
+    { text: "✅ Payment received", kids: [
+      { text: "Recorded the moment it lands", who: "auto" },
+      { text: "Job closes, thank-you sent", who: "auto" },
+    ]},
+    { text: "📊 Books update", kids: [
+      { text: "Spreadsheet fills itself — GST separated", who: "auto" },
+      { text: "P&L current any day, not month-end", who: "auto" },
+    ]},
+    { text: "🛒 Supplier bills", kids: [
+      { text: "You snap a photo of the receipt", who: "you" },
+      { text: "Read, categorized, posted as money out", who: "auto" },
+    ]},
+  ],
+};
+
+/* ---------- state ---------- */
+let state = load() || JSON.parse(JSON.stringify(DEFAULT));
+let nodes = [];        // {el, kind: center|branch|child, bi, ci, x, y}
+let selected = null;
+let drag = null;        // {node, dx, dy}
+let pan = { x: 0, y: 0, active: false, sx: 0, sy: 0, px: 0, py: 0 };
+
+function load() {
+  try { return JSON.parse(localStorage.getItem(STORE_KEY)); }
+  catch (e) { return null; }
+}
+function save() {
+  localStorage.setItem(STORE_KEY, JSON.stringify(state));
+  const s = document.getElementById("saved");
+  s.classList.add("show");
+  clearTimeout(save._t);
+  save._t = setTimeout(() => s.classList.remove("show"), 1200);
+}
+
+/* ---------- layout: radial mind map ---------- */
+function layout() {
+  const W = canvas.clientWidth, H = canvas.clientHeight;
+  const cx = W / 2 + pan.x, cy = H / 2 + pan.y;
+  const n = state.branches.length;
+  const R1 = Math.min(W, H) * 0.30;
+  state.branches.forEach((b, i) => {
+    const th = -Math.PI / 2 + (i / n) * Math.PI * 2;
+    if (!b._manual) { b._x = cx + R1 * Math.cos(th); b._y = cy + R1 * Math.sin(th); }
+    const kids = b.kids || [];
+    const R2 = R1 * 0.52;
+    const perp = th + Math.PI / 2;
+    const m = kids.length;
+    kids.forEach((k, j) => {
+      if (!k._manual) {
+        const t = (j - (m - 1) / 2) * 0.62;   // fan the children
+        k._x = b._x + R2 * Math.cos(th) + t * R2 * Math.cos(perp);
+        k._y = b._y + R2 * Math.sin(th) + t * R2 * Math.sin(perp);
+      }
+    });
+  });
+}
+
+/* ---------- render ---------- */
+function render() {
+  layout();
+  svg.innerHTML = "";
+  nodes = [];
+
+  // center
+  const c = makeNode("center", state.center, 0, 0);
+  c.el.style.left = (canvas.clientWidth / 2 + pan.x) + "px";
+  c.el.style.top = (canvas.clientHeight / 2 + pan.y) + "px";
+  nodes.push(c);
+
+  state.branches.forEach((b, i) => {
+    const bn = makeNode("branch", b.text, b._x, b._y, i, -1);
+    bn.el.style.left = b._x + "px"; bn.el.style.top = b._y + "px";
+    nodes.push(bn);
+    line(c.el, bn.el);
+    (b.kids || []).forEach((k, j) => {
+      const kn = makeNode("child", k.text, k._x, k._y, i, j, k.who);
+      kn.el.style.left = k._x + "px"; kn.el.style.top = k._y + "px";
+      nodes.push(kn);
+      line(bn.el, kn.el);
+    });
+  });
+}
+
+function makeNode(kind, text, x, y, bi, ci, who) {
+  const el = document.createElement("div");
+  el.className = "node " + kind;
+  if (kind === "child") {
+    const tag = document.createElement("span");
+    tag.className = "tag " + (who === "you" ? "you" : "auto");
+    tag.textContent = who === "you" ? "YOU" : "AUTO";
+    el.appendChild(tag);
+  }
+  const txt = document.createElement("span");
+  txt.className = "txt";
+  txt.textContent = text;
+  el.appendChild(txt);
+
+  if (kind !== "center") {
+    const ab = document.createElement("button");
+    ab.className = "abtn"; ab.textContent = "+"; ab.title = "Add step";
+    ab.onclick = (e) => { e.stopPropagation(); addChild(bi, ci); };
+    el.appendChild(ab);
+    const xb = document.createElement("button");
+    xb.className = "xbtn"; xb.textContent = "✕"; xb.title = "Remove";
+    xb.onclick = (e) => { e.stopPropagation(); removeNode(bi, ci); };
+    el.appendChild(xb);
+  }
+
+  // double-click to edit
+  txt.addEventListener("dblclick", (e) => {
+    e.stopPropagation();
+    txt.contentEditable = "true";
+    txt.focus();
+    document.execCommand("selectAll", false, null);
+  });
+  txt.addEventListener("blur", () => {
+    txt.contentEditable = "false";
+    const v = txt.textContent.trim();
+    if (kind === "center") state.center = v;
+    else if (kind === "branch") state.branches[bi].text = v;
+    else state.branches[bi].kids[ci].text = v;
+    save();
+  });
+  txt.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); txt.blur(); }
+    if (e.key === "Escape") { txt.textContent = txt.dataset.orig; txt.blur(); }
+  });
+  txt.dataset.orig = text;
+
+  // click selects
+  el.addEventListener("mousedown", (e) => {
+    if (e.target === ab || e.target === xb) return;
+    select(el);
+    startDrag(e, { el, kind, bi, ci });
+  });
+
+  canvas.appendChild(el);
+  return { el, kind, bi, ci, x, y };
+}
+
+function line(a, b) {
+  const l = document.createElementNS(NS, "line");
+  const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+  const ca = canvas.getBoundingClientRect();
+  l.setAttribute("x1", ra.left - ca.left + ra.width / 2);
+  l.setAttribute("y1", ra.top - ca.top + ra.height / 2);
+  l.setAttribute("x2", rb.left - ca.left + rb.width / 2);
+  l.setAttribute("y2", rb.top - ca.top + rb.height / 2);
+  svg.appendChild(l);
+}
+
+function select(el) {
+  if (selected) selected.classList.remove("selected");
+  selected = el;
+  el.classList.add("selected");
+}
+
+/* ---------- drag ---------- */
+function startDrag(e, node) {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  drag = { node, dx: e.clientX - node.el.offsetLeft, dy: e.clientY - node.el.offsetTop };
+}
+document.addEventListener("mousemove", (e) => {
+  if (drag) {
+    const n = drag.node;
+    n.el.style.left = (e.clientX - drag.dx) + "px";
+    n.el.style.top = (e.clientY - drag.dy) + "px";
+    // live-update connectors
+    svg.innerHTML = "";
+    nodes.forEach((nd, i) => {
+      if (nd.kind === "center") return;
+      const parent = nd.kind === "branch"
+        ? nodes[0]
+        : nodes.find(x => x.kind === "branch" && x.bi === nd.bi);
+      if (parent) line(parent.el, nd.el);
+    });
+  }
+});
+document.addEventListener("mouseup", (e) => {
+  if (drag) {
+    const n = drag.node;
+    const x = parseFloat(n.el.style.left), y = parseFloat(n.el.style.top);
+    if (n.kind === "branch") { state.branches[n.bi]._manual = true; state.branches[n.bi]._x = x; state.branches[n.bi]._y = y; }
+    if (n.kind === "child") { const k = state.branches[n.bi].kids[n.ci]; k._manual = true; k._x = x; k._y = y; }
+    drag = null;
+    save();
+  }
+});
+
+/* ---------- add / remove ---------- */
+function addChild(bi, ci) {
+  const kids = ci === -1 ? state.branches[bi].kids : state.branches[bi].kids;
+  const who = "auto";
+  const k = { text: "New step — double-click to edit", who };
+  kids.push(k);
+  save(); render();
+  // focus the new node's text
+  const nn = nodes.find(x => x.kind === "child" && x.bi === bi && x.ci === kids.length - 1);
+  if (nn) { nn.el.querySelector(".txt").dispatchEvent(new MouseEvent("dblclick")); }
+}
+function removeNode(bi, ci) {
+  if (ci === -1) {
+    if (!confirm("Remove this whole branch?")) return;
+    state.branches.splice(bi, 1);
+  } else {
+    state.branches[bi].kids.splice(ci, 1);
+  }
+  save(); render();
+}
+
+/* ---------- export / import / markdown / reset ---------- */
+function download(name, content, type) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([content], { type }));
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+document.getElementById("btnExport").onclick = () => {
+  download("owner-wheel-map.json", JSON.stringify(state, null, 2), "application/json");
+};
+document.getElementById("btnImport").onclick = () => document.getElementById("fileInput").click();
+document.getElementById("fileInput").onchange = (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const d = JSON.parse(r.result);
+      if (!d.center || !Array.isArray(d.branches)) throw 0;
+      state = d; save(); render();
+    } catch (err) { alert("That file doesn't look like a wheel map."); }
+  };
+  r.readAsText(f);
+  e.target.value = "";
+};
+document.getElementById("btnMd").onclick = () => {
+  let md = "# " + state.center + "\n";
+  state.branches.forEach(b => {
+    md += "- " + b.text + "\n";
+    (b.kids || []).forEach(k => md += "  - [" + (k.who === "you" ? "YOU" : "AUTO") + "] " + k.text + "\n");
+  });
+  download("owner-wheel-map.md", md, "text/markdown");
+};
+document.getElementById("btnReset").onclick = () => {
+  if (!confirm("Reset the map to the original 12 steps? Your edits will be lost.")) return;
+  state = JSON.parse(JSON.stringify(DEFAULT));
+  localStorage.removeItem(STORE_KEY);
+  render();
+};
+
+/* ---------- pan the canvas (drag empty space) ---------- */
+canvas.addEventListener("mousedown", (e) => {
+  if (e.target === canvas || e.target === svg) {
+    pan.active = true; pan.sx = e.clientX; pan.sy = e.clientY;
+    pan.px = pan.x; pan.py = pan.y;
+    canvas.classList.add("dragging");
+  }
+});
+document.addEventListener("mousemove", (e) => {
+  if (pan.active) {
+    pan.x = pan.px + (e.clientX - pan.sx);
+    pan.y = pan.py + (e.clientY - pan.sy);
+    render();
+  }
+});
+document.addEventListener("mouseup", () => { pan.active = false; canvas.classList.remove("dragging"); });
+
+/* ---------- help ---------- */
+document.getElementById("helpClose").onclick = () => document.getElementById("help").style.display = "none";
+
+/* ---------- go ---------- */
+render();
+window.addEventListener("resize", render);
+</script>
+</body>
+</html>

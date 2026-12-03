@@ -967,6 +967,11 @@ async def wheel_page():
     """Client-facing 'call to cash' full-circle diagram (sales visual)."""
     return FileResponse("wheel.html")
 
+@app.get("/owner-map")
+async def owner_map_page():
+    """Editable mind map of the wheel from the owner's perspective."""
+    return FileResponse("ownermap.html")
+
 @app.get("/intake")
 async def intake_page():
     """Client onboarding questionnaire (fills technicians + business settings)."""
