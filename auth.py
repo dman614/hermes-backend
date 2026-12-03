@@ -107,6 +107,7 @@ PUBLIC_PREFIXES = (
     "/tech",              # technician app page
     "/api/tech/",         # technician API (PIN-token auth, not owner cookie)
     "/wheel",             # client-facing sales diagram (public by design)
+    "/owner-map",         # editable owner's-view mind map (public by design)
     "/intake",            # client onboarding questionnaire (public by design)
     "/api/intake/",       # intake submit (public — client's first touch)
     "/invoices/",         # invoice pages (route checks view-token vs owner)
