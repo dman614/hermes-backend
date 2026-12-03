@@ -93,7 +93,9 @@ def generate_quote(job_id: int, parts_cost: float = 0.0,
     if not job:
         raise ValueError(f"Job {job_id} not found")
 
-    # Resolve catalog parts -> line items with frozen prices
+    # Resolve catalog parts -> line items with frozen prices.
+    # Priority: explicit part_ids (owner picker) > job_parts (tech's on-site
+    # list) > manual parts_cost. Tech parts flow into the quote automatically.
     lines, parts_total = [], 0.0
     if part_ids:
         quantities = quantities or [1] * len(part_ids)
@@ -106,7 +108,18 @@ def generate_quote(job_id: int, parts_cost: float = 0.0,
             qty = max(1, int(qty or 1))
             lines.append({**p, "_qty": qty})
             parts_total += float(p["list_price"]) * qty
-    effective_parts_cost = round(parts_total, 2) if part_ids else parts_cost
+    else:
+        job_parts = db.get_job_parts(job_id)
+        for jp in job_parts:
+            lines.append({
+                "id": jp.get("part_id"),
+                "part_number": jp.get("part_number", ""),
+                "description": jp.get("description", ""),
+                "list_price": float(jp.get("unit_price") or 0),
+                "_qty": max(1, int(jp.get("qty") or 1)),
+            })
+            parts_total += float(jp.get("unit_price") or 0) * max(1, int(jp.get("qty") or 1))
+    effective_parts_cost = round(parts_total, 2) if (part_ids or job_parts) else parts_cost
 
     history = db.pricing_history(job.get("service_type") or "")
     costs = calculate_total_cost(

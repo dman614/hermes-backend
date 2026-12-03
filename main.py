@@ -1130,6 +1130,44 @@ async def tech_summary_day(request: Request, day: str):
                         status_code=401, media_type="application/json")
     return db.day_summary(tech["id"], day)
 
+class JobPartBody(BaseModel):
+    part_id: int
+    qty: int = 1
+
+@app.get("/api/tech/jobs/{job_id}/parts")
+async def tech_job_parts(request: Request, job_id: int):
+    """Parts the tech has attached to a job (feeds the quote)."""
+    tech = _tech_from_token(request)
+    if not tech:
+        return Response(content=json.dumps({"detail": "Not authenticated"}),
+                        status_code=401, media_type="application/json")
+    parts = db.get_job_parts(job_id)
+    return {"job_id": job_id, "parts": parts,
+            "total": db.job_parts_total(job_id)}
+
+@app.post("/api/tech/jobs/{job_id}/parts")
+async def tech_add_job_part(request: Request, job_id: int, body: JobPartBody):
+    """Tech attaches a catalog part to a job (search -> add -> quote picks it up)."""
+    tech = _tech_from_token(request)
+    if not tech:
+        return Response(content=json.dumps({"detail": "Not authenticated"}),
+                        status_code=401, media_type="application/json")
+    catalog = db.get_parts_by_ids([body.part_id])
+    if not catalog:
+        return {"success": False, "error": f"part {body.part_id} not found"}
+    row = db.add_job_part(job_id, catalog[0], qty=body.qty, added_by=tech["name"])
+    return {"success": True, "part": row, "total": db.job_parts_total(job_id)}
+
+@app.post("/api/tech/job-parts/{job_part_id}/remove")
+async def tech_remove_job_part(request: Request, job_part_id: int):
+    """Tech removes a part from a job's list."""
+    tech = _tech_from_token(request)
+    if not tech:
+        return Response(content=json.dumps({"detail": "Not authenticated"}),
+                        status_code=401, media_type="application/json")
+    removed = db.remove_job_part(job_part_id)
+    return {"success": removed > 0, "removed": removed}
+
 # ---------------------------------------------------------------------------
 # Run
 # ---------------------------------------------------------------------------

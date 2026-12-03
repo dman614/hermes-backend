@@ -136,6 +136,18 @@ CREATE TABLE IF NOT EXISTS quote_lines (
     unit_price   NUMERIC(10,2) NOT NULL DEFAULT 0,
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS job_parts (
+    id           SERIAL PRIMARY KEY,
+    job_id       INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+    part_id      INTEGER REFERENCES parts(id),
+    part_number  TEXT,
+    description  TEXT,
+    qty          INTEGER NOT NULL DEFAULT 1,
+    unit_price   NUMERIC(10,2) NOT NULL DEFAULT 0,
+    added_by     TEXT NOT NULL DEFAULT 'tech',   -- tech | owner
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 """
 
 
@@ -669,6 +681,45 @@ class Database:
                 (quote_id,),
             ).fetchall()
         return [self._serialize(r) for r in rows]
+
+    # ------------------------------------------------------------------
+    # Job parts (tech adds parts on site; quote picks them up)
+    # ------------------------------------------------------------------
+    def add_job_part(self, job_id: int, part: dict, qty: int = 1,
+                     added_by: str = "tech") -> dict:
+        """Attach a catalog part to a job (tech's on-site parts list)."""
+        with self.connect() as conn:
+            row = conn.execute(
+                """
+                INSERT INTO job_parts (job_id, part_id, part_number,
+                                       description, qty, unit_price, added_by)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                RETURNING id, job_id, part_id, part_number, description, qty, unit_price
+                """,
+                (job_id, part.get("id"), part.get("part_number", ""),
+                 part.get("description", ""), qty, part.get("list_price", 0),
+                 added_by),
+            ).fetchone()
+        return self._serialize(row)
+
+    def get_job_parts(self, job_id: int) -> list:
+        """Parts attached to a job (tech's list, feeds the quote)."""
+        with self.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM job_parts WHERE job_id = %s ORDER BY id",
+                (job_id,),
+            ).fetchall()
+        return [self._serialize(r) for r in rows]
+
+    def remove_job_part(self, job_part_id: int) -> int:
+        with self.connect() as conn:
+            cur = conn.execute("DELETE FROM job_parts WHERE id = %s", (job_part_id,))
+            return cur.rowcount
+
+    def job_parts_total(self, job_id: int) -> float:
+        """Sum of the job's attached parts (list prices × qty)."""
+        parts = self.get_job_parts(job_id)
+        return round(sum(float(p["unit_price"]) * int(p["qty"]) for p in parts), 2)
 
     # ------------------------------------------------------------------
     # Technician app (time tracking)

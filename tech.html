@@ -73,6 +73,23 @@
   .tbtn.off { background: var(--accent); }
   .empty { color: var(--muted); text-align: center; padding: 30px 0; font-size: 14px; }
 
+    /* ---- parts panel (tech adds parts on site) ---- */
+    .parts-panel { margin-top: 10px; border: 1px solid var(--line); border-radius: 10px;
+                   padding: 12px; background: var(--card); font-size: 13px; }
+    .pp-search { display: flex; gap: 8px; margin-bottom: 10px; }
+    .pp-search input { flex: 1; padding: 8px 10px; border: 1px solid var(--line);
+                       border-radius: 6px; background: var(--bg); color: var(--text); font-size: 13px; }
+    .pp-search button { padding: 8px 12px; border: 0; border-radius: 6px;
+                        background: var(--accent); color: #fff; font-size: 13px; cursor: pointer; }
+    .pp-hit, .pp-line { display: flex; justify-content: space-between; gap: 10px;
+                        padding: 6px 4px; border-bottom: 1px solid var(--line); }
+    .pp-right { white-space: nowrap; }
+    .pp-right button { padding: 2px 8px; margin-left: 4px; border: 1px solid var(--line);
+                       background: transparent; color: var(--text); border-radius: 4px; cursor: pointer; }
+    .pp-total { font-weight: 700; padding-top: 8px; text-align: right; }
+    .pp-note { color: var(--muted); padding: 8px 0; }
+    .tbtn.parts { background: #3a3a3a; }
+
   /* ---- PIN screen ---- */
   .pinwrap { max-width: 380px; margin: 60px auto 0; padding: 0 20px; text-align: center; }
   .pinwrap h1 { font-size: 22px; margin-bottom: 4px; }
@@ -202,6 +219,76 @@ function fmtDur(min) {
   return h ? `${h}h ${m}m` : `${m} min`;
 }
 
+function jobPartsPanel(jobId) {
+  // tech's on-site parts list: search catalog, add/remove, feeds the quote
+  const panel = document.createElement("div");
+  panel.className = "parts-panel";
+  panel.innerHTML = `
+    <div class="pp-search">
+      <input placeholder="Search parts (e.g. coupling, breaker, cartridge)…" id="pp-q">
+      <button id="pp-go">Search</button>
+    </div>
+    <div class="pp-results" id="pp-results"></div>
+    <div class="pp-selected" id="pp-selected"></div>`;
+  const sel = new Map(); // job_part_id -> {desc, qty, price}
+
+  async function paint() {
+    const d = await j(`${API}/api/tech/jobs/${jobId}/parts`);
+    const box = panel.querySelector("#pp-selected");
+    box.innerHTML = "";
+    if (!d.parts.length) {
+      box.innerHTML = `<div class="pp-note">No parts added yet — search above to add what this job needs.</div>`;
+      return;
+    }
+    let total = 0;
+    for (const p of d.parts) {
+      const sub = p.qty * p.unit_price; total += sub;
+      const row = document.createElement("div"); row.className = "pp-line";
+      row.innerHTML = `<span>${p.description.slice(0, 48)}</span>
+        <span class="pp-right">×${p.qty} — $${sub.toFixed(2)}
+          <button data-id="${p.id}" class="pp-rm">✕</button></span>`;
+      row.querySelector(".pp-rm").onclick = async () => {
+        await j(`${API}/api/tech/job-parts/${p.id}/remove`, {method: "POST"});
+        paint();
+      };
+      box.appendChild(row);
+    }
+    const tot = document.createElement("div"); tot.className = "pp-total";
+    tot.textContent = `Parts total: $${total.toFixed(2)} — included in the quote`;
+    box.appendChild(tot);
+  }
+
+  function search() {
+    const q = panel.querySelector("#pp-q").value.trim();
+    const box = panel.querySelector("#pp-results");
+    box.innerHTML = "Searching…";
+    j(`${API}/api/parts/search?q=${encodeURIComponent(q)}&limit=8`)
+      .then(d => {
+        box.innerHTML = "";
+        if (!d.parts.length) { box.innerHTML = `<div class="pp-note">No parts found for “${q}”.</div>`; return; }
+        for (const p of d.parts) {
+          const row = document.createElement("div"); row.className = "pp-hit";
+          row.innerHTML = `<span>${p.supplier} ${p.part_number} — ${p.description.slice(0, 50)}</span>
+            <span class="pp-right">$${p.list_price}
+              <button data-id="${p.id}">Add</button></span>`;
+          row.querySelector("button").onclick = async () => {
+            await j(`${API}/api/tech/jobs/${jobId}/parts`, {
+              method: "POST", headers: {"Content-Type": "application/json"},
+              body: JSON.stringify({part_id: p.id, qty: 1}),
+            });
+            paint();
+          };
+          box.appendChild(row);
+        }
+      }).catch(() => { box.innerHTML = `<div class="pp-note">Search failed.</div>`; });
+  }
+
+  panel.querySelector("#pp-go").onclick = search;
+  panel.querySelector("#pp-q").addEventListener("keydown", e => { if (e.key === "Enter") search(); });
+  paint();
+  return panel;
+}
+
 /* ---------------- main load ---------------- */
 async function load() {
   const d = await j(API + "/api/tech/me");
@@ -255,7 +342,8 @@ async function load() {
         ${job.customer_phone ? "📞 " + job.customer_phone : ""}</div>
       ${job.problem_description ? `<div class="desc">${job.problem_description}</div>` : ""}
       <div class="timer">job time today: <b data-jobt="${job.id}">${fmtDur(mins)}</b></div>
-      <button class="tbtn ${doing ? "on" : "off"}" data-job="${job.id}">${doing ? "■ Stop job timer (pause)" : "▶ Start job timer"}</button>`;
+            <button class="tbtn ${doing ? "on" : "off"}" data-job="${job.id}">${doing ? "■ Stop job timer (pause)" : "▶ Start job timer"}</button>
+            <button class="tbtn parts" data-parts="${job.id}">🔩 Parts for this job</button>`;
     const tbtn = card_el.querySelector(".tbtn");
     tbtn.onclick = async (e) => {
       const bid = +e.target.dataset.job;
@@ -271,9 +359,13 @@ async function load() {
     if (running && openJob.started_at) {
       card_el.querySelector(`[data-jobt="${job.id}"]`).dataset.start = openJob.started_at;
     }
+    const pbtn = card_el.querySelector(".tbtn.parts");
+    pbtn.onclick = () => {
+      const panel = jobPartsPanel(job.id);
+      pbtn.replaceWith(panel);
+    };
     jobs.appendChild(card_el);
   }
-
   // day summary (live numbers come from the API; tick the running job locally)
   const dayText = document.getElementById("dayText");
   const shiftMins = s.shift_minutes || 0;
