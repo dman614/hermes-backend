@@ -10,7 +10,8 @@ Picks the best available technician for a job and books the appointment:
 """
 
 import logging
-from datetime import datetime, time as dtime
+import re
+from datetime import datetime, time, timedelta
 
 from db import db
 from sms import send_customer_confirmation, send_technician_job_card
@@ -19,14 +20,54 @@ log = logging.getLogger("hermes.schedule")
 
 
 def _parse_datetime(when: str) -> datetime:
-    """Accept 'YYYY-MM-DD', 'YYYY-MM-DD HH:MM', or full ISO; default 09:00."""
-    text = when.strip() if when else ""
+    """Parse a scheduling request into a datetime.
+
+    Accepts 'YYYY-MM-DD', 'YYYY-MM-DD HH:MM', full ISO, and natural
+    language: 'tomorrow 9am', 'today 2pm', 'next week', '9am',
+    'tomorrow morning/afternoon'. Defaults to 09:00 today.
+    """
+    text = (when or "").strip().lower()
+    now = datetime.now()
+    today = now.date()
+
+    # explicit formats first
     for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M", "%Y-%m-%d"):
         try:
             return datetime.strptime(text, fmt)
         except ValueError:
             continue
-    return datetime.combine(datetime.now().date(), dtime(9, 0))
+
+    def _time(t: str) -> time:
+        t = t.strip()
+        # '8:30am' -> '8:30 am' (strptime %p needs the space)
+        t = re.sub(r"(\d)(am|pm)$", r"\1 \2", t)
+        for fmt in ("%I:%M %p", "%I %p", "%H:%M", "%H"):
+            try:
+                return datetime.strptime(t, fmt).time()
+            except ValueError:
+                continue
+        return time(9, 0)
+    day = today
+    if "tomorrow" in text:
+        day = today + timedelta(days=1)
+    elif "next week" in text:
+        day = today + timedelta(days=7)
+    elif "today" in text or "now" in text:
+        day = today
+
+    # pull the time out of the remaining text
+    t = time(9, 0)
+    for token in text.replace(",", " ").split():
+        if ":" in token or "am" in token or "pm" in token:
+            t = _time(token)
+            break
+    if "afternoon" in text:
+        t = time(13, 0)
+    elif "evening" in text:
+        t = time(17, 0)
+    elif "morning" in text:
+        t = time(9, 0)
+    return datetime.combine(day, t)
 
 
 def find_available_technicians(service_type: str, on_date: str) -> list:
