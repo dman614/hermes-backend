@@ -246,26 +246,33 @@ function render() {
 function makeNode(kind, text, x, y, tag, sub) {
   const el = document.createElement("div");
   el.className = "node " + kind;
-  if (kind === "tech" && sub) {
-    const spec = document.createElement("span");
-    spec.className = "speclist";
-    spec.textContent = sub;
-    el.appendChild(spec);
-  }
-  if (tag) {
-    const tg = document.createElement("span");
-    tg.className = "tag " + tag;
-    tg.textContent = tag === "now" ? "NOW" : tag === "lead" ? "LEAD" : tag === "on" ? "ON" : tag === "paused" ? "BREAK" : "OFF";
-    el.appendChild(tg);
-  }
-  const txt = document.createElement("span");
-  txt.textContent = text;
-  el.appendChild(txt);
-  if (sub && kind !== "tech") {
-    const s = document.createElement("span");
-    s.className = "sub";
-    s.textContent = sub;
-    el.appendChild(s);
+  if (kind === "tech") {
+    const txt = document.createElement("span");
+    txt.textContent = text;
+    txt.className = "techname";
+    el.appendChild(txt);
+    if (sub) {
+      const spec = document.createElement("span");
+      spec.className = "speclist";
+      spec.textContent = sub;
+      el.appendChild(spec);
+    }
+  } else {
+    if (tag) {
+      const tg = document.createElement("span");
+      tg.className = "tag " + tag;
+      tg.textContent = tag === "now" ? "NOW" : tag === "lead" ? "LEAD" : tag === "on" ? "ON" : tag === "paused" ? "BREAK" : "OFF";
+      el.appendChild(tg);
+    }
+    const txt = document.createElement("span");
+    txt.textContent = text;
+    el.appendChild(txt);
+    if (sub) {
+      const s = document.createElement("span");
+      s.className = "sub";
+      s.textContent = sub;
+      el.appendChild(s);
+    }
   }
   canvas.appendChild(el);
   return { el };
