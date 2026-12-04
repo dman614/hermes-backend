@@ -984,7 +984,7 @@ async def owner_map_page():
 @app.get("/ops-map")
 async def ops_map_page():
     """Live company snapshot mind map (owner session required)."""
-    return FileResponse("opsmap.html")
+    return Response(content=_render_page("opsmap.html"), media_type="text/html")
 
 @app.get("/intake")
 async def intake_page():
