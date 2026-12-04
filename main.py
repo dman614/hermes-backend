@@ -758,9 +758,12 @@ async def update_quote(quote_id: int, status: str):
         return {"success": False, "error": str(exc)}
 
 @app.get("/api/technicians")
-async def list_techs(service_type: str = ""):
-    """List active technicians (optionally filtered by specialty)."""
-    techs = db.list_technicians(service_type=service_type)
+async def list_techs(service_type: str = "", all: str = ""):
+    """List technicians. Default = active only; ?all=1 includes sick/off."""
+    if all in ("1", "true", "yes"):
+        techs = db.list_all_technicians()
+    else:
+        techs = db.list_technicians(service_type=service_type)
     return {"technicians": techs, "count": len(techs)}
 
 @app.post("/api/technicians")
@@ -961,6 +964,58 @@ async def delete_jobs_endpoint(job_id: int):
     """Delete a single job by id (dashboard housekeeping)."""
     deleted = db.delete_jobs([job_id])
     return {"deleted": deleted}
+
+class JobUpdateBody(BaseModel):
+    customer_name: str | None = None
+    customer_phone: str | None = None
+    customer_address: str | None = None
+    service_type: str | None = None
+    problem_description: str | None = None
+    urgency: str | None = None
+    status: str | None = None
+
+@app.post("/api/jobs/{job_id}/update")
+async def update_job_fields(request: Request, job_id: int, body: JobUpdateBody):
+    """Owner edits a job's details (customer info, service, problem, status)."""
+    if not auth.is_authenticated(request):
+        return Response(content=json.dumps({"detail": "Not authenticated"}),
+                        status_code=401, media_type="application/json")
+    fields = {k: v for k, v in body.model_dump().items() if v is not None}
+    if not fields:
+        return {"success": False, "error": "no fields to update"}
+    ok = db.update_job(job_id, fields)
+    if not ok:
+        return {"success": False, "error": f"job {job_id} not found"}
+    return {"success": True, "job_id": job_id, "updated": list(fields.keys())}
+
+@app.post("/api/jobs/{job_id}/reassign")
+async def reassign_job(request: Request, job_id: int, technician_id: int):
+    """Owner reassigns a job to a different tech (sick day / change of plan).
+    Replaces the tech on the next appointment without re-scheduling."""
+    if not auth.is_authenticated(request):
+        return Response(content=json.dumps({"detail": "Not authenticated"}),
+                        status_code=401, media_type="application/json")
+    tech = db.get_technician(technician_id)
+    if not tech:
+        return {"success": False, "error": f"technician {technician_id} not found"}
+    if not tech.get("is_active"):
+        return {"success": False, "error": f"{tech['name']} is marked inactive"}
+    appts = db.list_appointments(job_id=job_id)
+    if appts:
+        db.update_appointment(appts[0]["id"], technician_id=technician_id)
+    db.update_job(job_id, {"technician_id": technician_id})
+    return {"success": True, "job_id": job_id,
+            "technician": {"id": tech["id"], "name": tech["name"]}}
+
+@app.post("/api/technicians/{tech_id}/active")
+async def set_tech_active(request: Request, tech_id: int, active: str = "true"):
+    """Mark a tech active/inactive (sick day, leave). Inactive techs can't
+    be assigned new jobs and can't sign in to the tech app."""
+    if not auth.is_authenticated(request):
+        return Response(content=json.dumps({"detail": "Not authenticated"}),
+                        status_code=401, media_type="application/json")
+    ok = db.set_technician_active(tech_id, active.lower() in ("true", "1", "yes"))
+    return {"success": ok, "technician_id": tech_id}
 
 # ---------------------------------------------------------------------------
 # Technician app (mobile time tracking). PIN auth, separate from owner auth.

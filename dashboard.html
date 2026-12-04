@@ -68,6 +68,8 @@
   <div class="pill">
     <span id="db-dot" class="db"></span><span id="db-label">checking DB…</span>
     <span id="refresh-stamp" style="margin-left:14px;color:var(--muted)"></span>
+    <button id="techs-btn" style="margin-left:14px;padding:4px 12px;font-size:12px;cursor:pointer;
+            background:transparent;border:1px solid var(--line);border-radius:6px;color:var(--muted)">👷 Techs</button>
     <button id="logout" style="margin-left:14px;padding:4px 12px;font-size:12px;cursor:pointer;
             background:transparent;border:1px solid var(--line);border-radius:6px;color:var(--muted)">Sign out</button>
   </div>
@@ -275,6 +277,12 @@ function wireActions(card, job) {
       load();
     }]);
   }
+  // Owner controls — available on every card
+  btns.push(['✏️ Edit', () => editJobForm(job, el)]);
+  if (job.status === "scheduled" || job.status === "in_progress") {
+    btns.push(['🔁 Reassign', () => reassignJob(job, el)]);
+  }
+  btns.push(['🗑 Delete', () => deleteJob(job)]);
   if (!btns.length) btns.push(['Refresh', () => load()]);
   btns.forEach(([label, fn]) => {
     const b = document.createElement("button");
@@ -285,8 +293,152 @@ function wireActions(card, job) {
   });
 }
 
+/* ---------- owner edit / reassign / delete ---------- */
+function fieldRow(label, id, value, ph) {
+  return `<label style="display:block;font-size:12px;margin:6px 0 2px;color:var(--muted)">${label}</label>
+    <input id="${id}" value="${(value??"").replace(/"/g,'&quot;')}" placeholder="${ph||""}"
+      style="width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text);font-size:13px">`;
+}
+
+function editJobForm(job, el) {
+  const form = document.createElement("div");
+  form.className = "parts-panel";
+  form.innerHTML = `
+    <div style="font-weight:700;margin-bottom:6px">Edit job #${job.id}</div>
+    ${fieldRow("Customer name", "e-name", job.customer_name)}
+    ${fieldRow("Phone", "e-phone", job.customer_phone)}
+    ${fieldRow("Address", "e-addr", job.customer_address)}
+    ${fieldRow("Service type", "e-svc", job.service_type, "plumbing / hvac / electrical")}
+    ${fieldRow("Problem", "e-prob", job.problem_description)}
+    <label style="display:block;font-size:12px;margin:6px 0 2px;color:var(--muted)">Urgency</label>
+    <select id="e-urg" style="width:100%;padding:7px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text)">
+      ${["routine","urgent","emergency"].map(u => `<option ${job.urgency===u?"selected":""}>${u}</option>`).join("")}
+    </select>
+    <label style="display:block;font-size:12px;margin:6px 0 2px;color:var(--muted)">Status</label>
+    <select id="e-status" style="width:100%;padding:7px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text)">
+      ${["incoming","quote_sent","scheduled","in_progress","invoiced","paid"].map(s => `<option ${job.status===s?"selected":""}>${s}</option>`).join("")}
+    </select>
+    <div class="pp-actions">
+      <button id="e-save">Save changes</button>
+      <button id="e-cancel" class="ghost">Cancel</button>
+    </div>`;
+  form.querySelector("#e-cancel").onclick = () => { setForm(false); el.replaceChildren(); load(); };
+  setForm(true);
+  form.querySelector("#e-save").onclick = async () => {
+    const body = {
+      customer_name: form.querySelector("#e-name").value.trim() || null,
+      customer_phone: form.querySelector("#e-phone").value.trim() || null,
+      customer_address: form.querySelector("#e-addr").value.trim() || null,
+      service_type: form.querySelector("#e-svc").value.trim() || null,
+      problem_description: form.querySelector("#e-prob").value.trim() || null,
+      urgency: form.querySelector("#e-urg").value,
+      status: form.querySelector("#e-status").value,
+    };
+    const r = await j(`${API}/api/jobs/${job.id}/update`, { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body) });
+    alert(r.success ? "Saved." : r.error || "Save failed");
+  setForm(false);
+    el.replaceChildren(); load();
+  };
+  el.replaceChildren(form);
+}
+
+async function reassignJob(job, el) {
+  const techs = (await j(`${API}/api/technicians`)).technicians || [];
+  if (!techs.length) { alert("No technicians to assign."); return; }
+  const form = document.createElement("div");
+  form.className = "parts-panel";
+  form.innerHTML = `
+    <div style="font-weight:700;margin-bottom:6px">Reassign job #${job.id} to:</div>
+    <select id="r-tech" style="width:100%;padding:7px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text)">
+      ${techs.map(t => `<option value="${t.id}">${t.name} (${(t.specialties||[]).join(", ") || "any"})</option>`).join("")}
+    </select>
+    <div class="pp-actions">
+      <button id="r-go">Reassign</button>
+      <button id="r-cancel" class="ghost">Cancel</button>
+    </div>`;
+  form.querySelector("#r-cancel").onclick = () => { setForm(false); el.replaceChildren(); load(); };
+  setForm(true);
+  form.querySelector("#r-go").onclick = async () => {
+    const tid = +form.querySelector("#r-tech").value;
+    const r = await j(`${API}/api/jobs/${job.id}/reassign?technician_id=${tid}`, { method:"POST" });
+    alert(r.success ? `Assigned to ${r.technician.name}` : r.error || "Failed");
+  setForm(false);
+    el.replaceChildren(); load();
+  };
+  el.replaceChildren(form);
+}
+
+async function deleteJob(job) {
+  if (!confirm(`Delete job #${job.id} (${job.customer_name || "caller"})?\nThis cannot be undone.`)) return;
+  const r = await j(`${API}/api/jobs/delete?job_id=${job.id}`, { method:"POST" });
+  alert(r.deleted ? "Deleted." : "Delete failed.");
+  load();
+}
+
+/* ---------- technician management ---------- *//* ---------- technician management ---------- */
+let formOpen = false;  // pause the 20s auto-poll while editing
+function setForm(open) { formOpen = open; }
+
+async function techPanel() {
+  const panel = document.createElement("div");
+  panel.className = "parts-panel";
+  panel.style.maxWidth = "640px";
+  panel.style.margin = "0 auto 20px";
+  panel.id = "tech-panel";
+  const techs = (await j(API + "/api/technicians?all=1")).technicians || [];
+  panel.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <div style="font-weight:700">👷 Technicians — mark sick/off-duty, add, or remove</div>
+      <button id="tp-close" class="ghost">✕</button>
+    </div>
+    ${techs.map(t => {
+      const tag = t.is_active ? "" : ` <span class="badge" style="background:#7a2e2e;color:#fff">sick / off</span>`;
+      return `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 6px;border-bottom:1px solid var(--line)">
+        <div><b${t.is_active ? "" : " style=\"opacity:.5\""}>${t.name}</b>
+          <span style="font-size:11px;color:var(--muted)"> ${(t.specialties||[]).join(", ") || "any"} · pin ${t.pin||"—"}</span>${tag}</div>
+        <div>
+          <button data-tid="${t.id}" data-act="${t.is_active ? "0" : "1"}" class="tp-flag">${t.is_active ? "Mark off duty" : "Back on duty"}</button>
+          <button data-tid="${t.id}" class="tp-del" style="margin-left:6px">Remove</button>
+        </div></div>`;
+    }).join("")}
+    <div style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px">
+      <div style="font-size:12px;color:var(--muted);margin-bottom:4px">Add a technician</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <input id="tp-name" placeholder="Name" style="flex:1;min-width:120px;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text)">
+        <input id="tp-spec" placeholder="Specialties (plumbing,hvac)" style="flex:1.4;min-width:160px;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text)">
+        <button id="tp-add">Add</button>
+      </div>
+    </div>`;
+  panel.querySelector("#tp-close").onclick = () => panel.remove();
+  panel.querySelector("#tp-add").onclick = async () => {
+    const name = panel.querySelector("#tp-name").value.trim();
+    if (!name) { alert("Name required."); return; }
+    const spec = panel.querySelector("#tp-spec").value.trim();
+    const r = await j(API + `/api/technicians?name=${encodeURIComponent(name)}&specialties=${encodeURIComponent(spec)}`, { method: "POST" });
+    alert(r.success ? "Added." : r.error || "Failed");
+    panel.remove(); techPanel();
+  };
+  panel.querySelectorAll(".tp-flag").forEach(b => b.onclick = async () => {
+    await j(API + `/api/technicians/${b.dataset.tid}/active?active=${b.dataset.act}`, { method: "POST" });
+    panel.remove(); techPanel();
+  });
+  panel.querySelectorAll(".tp-del").forEach(b => b.onclick = async () => {
+    const name = b.closest("div")?.querySelector("b")?.textContent || "this tech";
+    if (!confirm(`Remove ${name}? Jobs already assigned stay; they just can't be chosen again.`)) return;
+    await j(API + `/api/technicians/${b.dataset.tid}/delete`, { method: "POST" });
+    panel.remove(); techPanel();
+  });
+  const old = document.getElementById("tech-panel");
+  if (old) old.remove();
+  const jobsBox = document.getElementById("jobs");
+  jobsBox.parentNode.insertBefore(panel, jobsBox);
+}
+document.getElementById("techs-btn").onclick = techPanel;
+
+// pause the auto-poll while an edit/reassign form is open
+const pollLoad = window.setInterval(() => { if (!formOpen) load(); }, 20000);
+
 load();
-setInterval(load, 20000); // poll like a live dashboard
 </script>
 </body>
 </html>

@@ -509,6 +509,15 @@ class Database:
             rows = conn.execute(sql, params).fetchall()
         return [self._serialize(r) for r in rows]
 
+    def update_appointment(self, appointment_id: int, technician_id: int) -> bool:
+        """Swap the tech on an existing appointment (owner reassign)."""
+        with self.connect() as conn:
+            cur = conn.execute(
+                "UPDATE appointments SET technician_id = %s WHERE id = %s",
+                (technician_id, appointment_id),
+            )
+            return cur.rowcount > 0
+
     # ------------------------------------------------------------------
     # Invoices / Payments
     # ------------------------------------------------------------------
@@ -787,6 +796,21 @@ class Database:
                 "SELECT * FROM technicians WHERE id = %s", (tech_id,)
             ).fetchone()
         return self._serialize(row) if row else None
+
+    def set_technician_active(self, tech_id: int, active: bool) -> bool:
+        """Mark a tech active or inactive (sick day / leave)."""
+        with self.connect() as conn:
+            cur = conn.execute(
+                "UPDATE technicians SET is_active = %s WHERE id = %s",
+                (active, tech_id),
+            )
+            return cur.rowcount > 0
+
+    def list_all_technicians(self) -> list:
+        """All techs (active and inactive) — owner roster view."""
+        with self.connect() as conn:
+            rows = conn.execute("SELECT * FROM technicians ORDER BY is_active DESC, id").fetchall()
+        return [self._serialize(r) for r in rows]
 
     def get_technician_by_pin(self, pin: str) -> dict | None:
         """Find an active technician by their sign-in PIN."""
