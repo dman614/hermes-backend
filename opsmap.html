@@ -62,13 +62,13 @@
     min-width: 40px; text-align: center; cursor: grab; user-select: none;
     box-shadow: 0 2px 8px rgba(0,0,0,.35); z-index: 2;
   }
-  .node.center {
-    background: linear-gradient(135deg, #2a211a, #3a2a1c);
-    border: 2px solid var(--copper); font-size: 15px; font-weight: 700;
-    color: #f5e6d2; padding: 16px 28px; border-radius: 14px; white-space: nowrap;
+  .node.tech {
+    border: 2px solid var(--copper); font-weight: 700; font-size: 15px;
+    background: linear-gradient(135deg, #2a211a, #3a2a1c); color: #f5e6d2;
+    padding: 12px 20px; border-radius: 12px; text-align: left;
   }
-  .node.tech { border-color: rgba(230,180,90,.45); font-weight: 600; }
-  .node.child { font-size: 12px; padding: 6px 10px; }
+  .node.tech .speclist { display: block; font-size: 10px; color: var(--muted); font-weight: 400; margin-top: 3px; }
+  .node.child { font-size: 12px; padding: 6px 10px; text-align: left; min-width: 190px; }
   .node .tag {
     display: inline-block; font-size: 9px; font-weight: 700; letter-spacing: .8px;
     padding: 1px 6px; border-radius: 8px; margin-right: 6px; vertical-align: 1px;
@@ -91,7 +91,7 @@
 
 <div id="bar">
   <h1>🏢 Company Snapshot</h1>
-  <span class="sub">live ops map — techs, jobs, schedules</span>
+  <span class="sub">techs left · their day stretching right</span>
   <span class="spacer"></span>
   <span id="stamp">last refreshed <b id="t">—</b></span>
   <button class="btn primary" id="btnRefresh">↻ Refresh now</button>
@@ -114,11 +114,11 @@
 <script>
 "use strict";
 /* ============================================================
-   Company Snapshot — live ops mind map
-   Owner-authed. Pulls /api/ops/snapshot, renders a radial map:
-   center = company · branches = techs · children = shift, now,
-   today, tomorrow · plus an unassigned-leads branch.
-   Auto-refreshes every 60s.
+   Company Snapshot — live ops map (left-to-right tree)
+   Owner-authed. Pulls /api/ops/snapshot, renders:
+   technicians stacked on the left, their activities flowing
+   right (shift · now · today · tomorrow), leads in their own
+   row. No central hub. Auto-refresh 60s.
    ============================================================ */
 
 const canvas = document.getElementById("canvas");
@@ -148,26 +148,26 @@ async function load() {
   }
 }
 
-/* ---------- layout: radial, one branch per tech + leads ---------- */
+/* ---------- layout: techs left column, activities stretch right ---------- */
 function layout() {
   const W = canvas.clientWidth, H = canvas.clientHeight;
-  const cx = W / 2 + pan.x, cy = H / 2 + pan.y;
-  const branches = data.techs.length + (data.unassigned.length ? 1 : 0);
-  const R1 = Math.min(W, H) * 0.30;
   const items = data.techs.map(t => ({ kind: "tech", t }));
   if (data.unassigned.length) items.push({ kind: "leads" });
+  const n = items.length;
+  const slot = H / (n + 1);
+  const TECH_X = 160;      // tech cards sit on this x
+  const ACT_X = 480;       // activities column x
+  const VSPACE = 64;       // vertical gap between a tech's activities
+
   items.forEach((it, i) => {
-    const th = -Math.PI / 2 + (i / branches) * Math.PI * 2;
-    it._x = cx + R1 * Math.cos(th);
-    it._y = cy + R1 * Math.sin(th);
+    it._x = TECH_X + pan.x;
+    it._y = (i + 1) * slot + pan.y;
     const kids = kidsFor(it);
-    const R2 = R1 * 0.55;
-    const perp = th + Math.PI / 2;
     const m = kids.length;
+    let y0 = it._y - ((m - 1) * VSPACE) / 2;
     kids.forEach((k, j) => {
-      const t = (j - (m - 1) / 2) * 0.6;
-      k._x = it._x + R2 * Math.cos(th) + t * R2 * Math.cos(perp);
-      k._y = it._y + R2 * Math.sin(th) + t * R2 * Math.sin(perp);
+      k._x = ACT_X + pan.x;
+      k._y = y0 + j * VSPACE + pan.y;
     });
     it._kids = kids;
   });
@@ -178,19 +178,17 @@ function kidsFor(it) {
   if (it.kind === "leads") {
     return data.unassigned.map(j => ({
       text: j.customer_name + " — " + (j.service_type || "job"),
-      sub: (j.problem_description || "").slice(0, 40) + (j.quote_amount ? " · $" + j.quote_amount : ""),
+      sub: (j.problem_description || "").slice(0, 42) + (j.quote_amount ? " · $" + j.quote_amount : ""),
       tag: "lead",
     }));
   }
   const t = it.t;
   const kids = [];
-  // shift status
   kids.push({
     text: t.shift_status === "on" ? "On shift" : t.shift_status === "paused" ? "On break" : "Off shift",
     sub: t.shift_minutes ? Math.floor(t.shift_minutes / 60) + "h " + (t.shift_minutes % 60) + "m today" : "",
     tag: t.shift_status === "on" ? "on" : t.shift_status === "paused" ? "paused" : "off",
   });
-  // current job
   if (t.open_job) {
     kids.push({
       text: "NOW: " + t.open_job.customer_name + " — " + (t.open_job.service_type || "job"),
@@ -198,7 +196,6 @@ function kidsFor(it) {
       tag: "now",
     });
   }
-  // today
   if (t.today_jobs.length) {
     kids.push({
       text: "Today: " + t.today_jobs.map(j => j.customer_name).join(", "),
@@ -208,7 +205,6 @@ function kidsFor(it) {
   } else {
     kids.push({ text: "Today: no jobs scheduled", tag: "off" });
   }
-  // tomorrow
   if (t.tomorrow_jobs.length) {
     kids.push({
       text: "Tomorrow: " + t.tomorrow_jobs.map(j => j.customer_name).join(", "),
@@ -232,16 +228,13 @@ function fmtTime(iso) {
 function render() {
   const items = layout();
   svg.innerHTML = "";
-  canvas.querySelectorAll(".node").forEach(n => n.remove());  // drop stale nodes
-  const cx = canvas.clientWidth / 2 + pan.x, cy = canvas.clientHeight / 2 + pan.y;
-  const center = makeNode("center", "{{BUSINESS_NAME}}", cx, cy);
-  center.el.style.left = cx + "px"; center.el.style.top = cy + "px";
+  canvas.querySelectorAll(".node").forEach(n => n.remove());
   items.forEach(it => {
-    const bn = makeNode(it.kind === "tech" ? "tech" : "tech",
+    const bn = makeNode("tech",
       it.kind === "tech" ? it.t.name : "Unassigned leads (" + data.unassigned.length + ")",
-      it._x, it._y);
+      it._x, it._y,
+      it.kind === "tech" ? (it.t.specialties || []).join(" · ") : "");
     bn.el.style.left = it._x + "px"; bn.el.style.top = it._y + "px";
-    line(center.el, bn.el);
     (it._kids || []).forEach(k => {
       const kn = makeNode("child", k.text, k._x, k._y, k.tag, k.sub);
       kn.el.style.left = k._x + "px"; kn.el.style.top = k._y + "px";
@@ -253,6 +246,12 @@ function render() {
 function makeNode(kind, text, x, y, tag, sub) {
   const el = document.createElement("div");
   el.className = "node " + kind;
+  if (kind === "tech" && sub) {
+    const spec = document.createElement("span");
+    spec.className = "speclist";
+    spec.textContent = sub;
+    el.appendChild(spec);
+  }
   if (tag) {
     const tg = document.createElement("span");
     tg.className = "tag " + tag;
@@ -262,7 +261,7 @@ function makeNode(kind, text, x, y, tag, sub) {
   const txt = document.createElement("span");
   txt.textContent = text;
   el.appendChild(txt);
-  if (sub) {
+  if (sub && kind !== "tech") {
     const s = document.createElement("span");
     s.className = "sub";
     s.textContent = sub;
