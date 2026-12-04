@@ -9,7 +9,7 @@ and the simple CRUD helpers the agents use.
 import json
 import logging
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 
 import psycopg
 from psycopg.rows import dict_row
