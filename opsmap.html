@@ -169,7 +169,9 @@ function layout() {
       k._x = it._x + R2 * Math.cos(th) + t * R2 * Math.cos(perp);
       k._y = it._y + R2 * Math.sin(th) + t * R2 * Math.sin(perp);
     });
+    it._kids = kids;
   });
+  return items;
 }
 
 function kidsFor(it) {
@@ -228,20 +230,19 @@ function fmtTime(iso) {
 
 /* ---------- render ---------- */
 function render() {
-  layout();
+  const items = layout();
   svg.innerHTML = "";
+  canvas.querySelectorAll(".node").forEach(n => n.remove());  // drop stale nodes
   const cx = canvas.clientWidth / 2 + pan.x, cy = canvas.clientHeight / 2 + pan.y;
   const center = makeNode("center", "{{BUSINESS_NAME}}", cx, cy);
   center.el.style.left = cx + "px"; center.el.style.top = cy + "px";
-  const items = data.techs.map(t => ({ kind: "tech", t }));
-  if (data.unassigned.length) items.push({ kind: "leads" });
   items.forEach(it => {
     const bn = makeNode(it.kind === "tech" ? "tech" : "tech",
       it.kind === "tech" ? it.t.name : "Unassigned leads (" + data.unassigned.length + ")",
       it._x, it._y);
     bn.el.style.left = it._x + "px"; bn.el.style.top = it._y + "px";
     line(center.el, bn.el);
-    kidsFor(it).forEach(k => {
+    (it._kids || []).forEach(k => {
       const kn = makeNode("child", k.text, k._x, k._y, k.tag, k.sub);
       kn.el.style.left = k._x + "px"; kn.el.style.top = k._y + "px";
       line(bn.el, kn.el);
