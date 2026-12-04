@@ -128,24 +128,37 @@ let pan = { x: 0, y: 0, active: false, sx: 0, sy: 0, px: 0, py: 0 };
 let data = null;
 
 async function load() {
-  try {
-    const r = await fetch("/api/ops/snapshot", { credentials: "same-origin" });
-    if (r.status === 401) {
-      window.location.href = "/login?next=/ops-map";
+  const empty = document.getElementById("empty");
+  // Retry loop: Render's free tier sleeps after ~15 min idle and takes
+  // ~11s to wake. The first fetch can fail mid-boot — try again a few
+  // times before giving up, with feedback instead of a dead message.
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    try {
+      const r = await fetch("/api/ops/snapshot", { credentials: "same-origin" });
+      if (r.status === 401) {
+        window.location.href = "/login?next=/ops-map";
+        return;
+      }
+      if (!r.ok) throw 0;
+      data = await r.json();
+      empty.style.display = "none";
+      const now = new Date();
+      document.getElementById("t").textContent =
+        now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      render();
       return;
+    } catch (e) {
+      if (attempt < 4) {
+        empty.style.display = "block";
+        empty.textContent = "Server is waking up… retrying (" + attempt + "/3)";
+        await new Promise(r => setTimeout(r, 3000 * attempt));
+      }
     }
-    if (!r.ok) throw 0;
-    data = await r.json();
-    document.getElementById("empty").style.display = "none";
-    const now = new Date();
-    document.getElementById("t").textContent =
-      now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    render();
-  } catch (e) {
-    document.getElementById("empty").style.display = "block";
-    document.getElementById("empty").innerHTML =
-      "Couldn't reach the server.<br><a href='#' onclick='location.reload()'>Retry</a>";
   }
+  empty.style.display = "block";
+  empty.innerHTML =
+    "Still can't reach the server.<br>It may be cold-starting — wait a moment, then " +
+    "<a href='#' onclick='location.reload()'>retry</a>.";
 }
 
 /* ---------- layout: techs left column, activities stretch right ---------- */
