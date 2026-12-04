@@ -94,6 +94,7 @@
   <span class="sub">techs left · their day stretching right</span>
   <span class="spacer"></span>
   <span id="stamp">last refreshed <b id="t">—</b></span>
+  <span id="ver" style="font-size:10px;color:#6a5d4c">v4</span>
   <button class="btn primary" id="btnRefresh">↻ Refresh now</button>
 </div>
 
@@ -129,9 +130,6 @@ let data = null;
 
 async function load() {
   const empty = document.getElementById("empty");
-  // Retry loop: Render's free tier sleeps after ~15 min idle and takes
-  // ~11s to wake. The first fetch can fail mid-boot — try again a few
-  // times before giving up, with feedback instead of a dead message.
   for (let attempt = 1; attempt <= 4; attempt++) {
     try {
       const r = await fetch("/api/ops/snapshot", { credentials: "same-origin" });
@@ -139,7 +137,7 @@ async function load() {
         window.location.href = "/login?next=/ops-map";
         return;
       }
-      if (!r.ok) throw 0;
+      if (!r.ok) throw { code: "HTTP " + r.status };
       data = await r.json();
       empty.style.display = "none";
       const now = new Date();
@@ -148,17 +146,20 @@ async function load() {
       render();
       return;
     } catch (e) {
+      const reason = (e && e.code) ? e.code : (e && e.message) ? e.message : "unknown";
       if (attempt < 4) {
         empty.style.display = "block";
-        empty.textContent = "Server is waking up… retrying (" + attempt + "/3)";
+        empty.textContent = "Server is waking up… retrying (" + attempt + "/3) [" + reason + "]";
         await new Promise(r => setTimeout(r, 3000 * attempt));
+      } else {
+        empty.style.display = "block";
+        empty.innerHTML =
+          "Can't reach the server (attempt 4: " + reason + ").<br>" +
+          "If this persists, it's not a cold start — tell Hermes this exact code." +
+          "<br><a href='#' onclick='location.reload()'>Retry</a>";
       }
     }
   }
-  empty.style.display = "block";
-  empty.innerHTML =
-    "Still can't reach the server.<br>It may be cold-starting — wait a moment, then " +
-    "<a href='#' onclick='location.reload()'>retry</a>.";
 }
 
 /* ---------- layout: techs left column, activities stretch right ---------- */
