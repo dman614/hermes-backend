@@ -687,6 +687,15 @@ async def update_job_phone(job_id: int, phone: str):
         return {"success": False, "error": f"Job {job_id} not found"}
     return {"success": True, "job_id": job_id, "customer_phone": phone}
 
+@app.get("/api/ops/snapshot")
+async def ops_snapshot(request: Request):
+    """Owner's live company snapshot: techs, shifts, current jobs, today's
+    and tomorrow's schedules, unassigned leads. (Owner session only.)"""
+    if not auth.is_authenticated(request):
+        return Response(content=json.dumps({"detail": "Not authenticated"}),
+                        status_code=401, media_type="application/json")
+    return db.ops_snapshot()
+
 @app.get("/api/parts/search")
 async def parts_search(request: Request, q: str = "", category: str = "", limit: int = 20):
     """Parts catalog search (Agent 2 tool): description or part number.
@@ -971,6 +980,11 @@ async def wheel_page():
 async def owner_map_page():
     """Editable mind map of the wheel from the owner's perspective."""
     return FileResponse("ownermap.html")
+
+@app.get("/ops-map")
+async def ops_map_page():
+    """Live company snapshot mind map (owner session required)."""
+    return FileResponse("opsmap.html")
 
 @app.get("/intake")
 async def intake_page():

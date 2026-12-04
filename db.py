@@ -228,7 +228,64 @@ class Database:
             rows = conn.execute(sql, params).fetchall()
         return [self._serialize(r) for r in rows]
 
-    def get_job(self, job_id: int) -> dict:
+    def ops_snapshot(self) -> dict:
+        """Owner's live company snapshot: every tech's shift status, current
+        job, today's and tomorrow's schedule, plus unassigned leads."""
+        today = datetime.now().date()
+        tomorrow = today + timedelta(days=1)
+        techs = self.list_technicians()
+        out = []
+        for t in techs:
+            summary = self.day_summary(t["id"], today.isoformat())
+            open_job = self.open_job_for_technician(t["id"])
+            open_job_row = None
+            if open_job:
+                open_job_row = self.get_job(open_job["job_id"])
+            today_jobs = self.jobs_on_date(t["id"], today)
+            tomorrow_jobs = self.jobs_on_date(t["id"], tomorrow)
+            out.append({
+                "id": t["id"], "name": t["name"],
+                "specialties": t.get("specialties", []),
+                "phone": t.get("phone", ""),
+                "shift_status": summary["shift_status"],
+                "shift_minutes": summary.get("shift_minutes", 0),
+                "open_job": open_job_row,
+                "today_jobs": today_jobs,
+                "tomorrow_jobs": tomorrow_jobs,
+            })
+        unassigned = self.jobs_without_tech()
+        return {"date": today.isoformat(), "tomorrow": tomorrow.isoformat(),
+                "techs": out, "unassigned": unassigned}
+
+    def jobs_on_date(self, tech_id: int, day) -> list:
+        """Jobs assigned to a tech with an appointment on the given date."""
+        with self.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT j.* FROM jobs j
+                WHERE j.technician_id = %s
+                  AND j.appointment_at::date = %s
+                ORDER BY j.appointment_at
+                """,
+                (tech_id, day.isoformat()),
+            ).fetchall()
+        return [self._serialize(r) for r in rows]
+
+    def jobs_without_tech(self) -> list:
+        """Leads not yet assigned to a technician (incoming/quote_sent)."""
+        with self.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT * FROM jobs
+                WHERE technician_id IS NULL
+                  AND status IN ('incoming', 'quote_sent', 'scheduled')
+                ORDER BY created_at DESC
+                LIMIT 20
+                """
+            ).fetchall()
+        return [self._serialize(r) for r in rows]
+
+    def get_job(self, job_id: int) -> dict | None:
         if not self.available:
             return {}
         with self.connect() as conn:
