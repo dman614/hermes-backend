@@ -113,14 +113,14 @@ async def owner_auth_middleware(request: Request, call_next):
     if not auth.is_public_path(path):
         if not auth.is_authenticated(request):
             # API calls -> 401 JSON (dashboard JS redirects to /login itself);
-            # page navigations -> login page.
+            # page navigations -> login page, remembering where to return.
             if path.startswith("/api/"):
                 return Response(
                     content=json.dumps({"detail": "Not authenticated"}),
                     status_code=401, media_type="application/json")
-            return RedirectResponse("/login", status_code=302)
+            from urllib.parse import quote
+            return RedirectResponse(f"/login?next={quote(path)}", status_code=302)
     return await call_next(request)
-
 # ---------------------------------------------------------------------------
 # Data models
 # ---------------------------------------------------------------------------
