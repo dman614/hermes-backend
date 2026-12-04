@@ -232,7 +232,7 @@ function render() {
   items.forEach(it => {
     const bn = makeNode("tech",
       it.kind === "tech" ? it.t.name : "Unassigned leads (" + data.unassigned.length + ")",
-      it._x, it._y,
+      it._x, it._y, "",
       it.kind === "tech" ? (it.t.specialties || []).join(" · ") : "");
     bn.el.style.left = it._x + "px"; bn.el.style.top = it._y + "px";
     (it._kids || []).forEach(k => {
