@@ -607,6 +607,8 @@ class Database:
         """
         params = []
         if since:
+            # tolerate unencoded '+' (urllib sends raw + in query strings)
+            since = since.replace(" ", "+")
             sql += " AND i.paid_at > %s"
             params.append(since)
         sql += " ORDER BY i.paid_at"
