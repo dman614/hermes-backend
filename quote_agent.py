@@ -28,6 +28,27 @@ def _dispatch() -> float:
     except Exception:
         return -1.0
 
+def _tax_rate() -> float:
+    """GST/HST rate from intake (default 5% GST)."""
+    try:
+        return float(db.get_setting("gst_rate", "") or 0) / 100 or TAX_RATE
+    except Exception:
+        return TAX_RATE
+
+def _parts_markup() -> float:
+    """Parts markup multiplier from intake (e.g. 25 -> 1.25)."""
+    try:
+        pct = float(db.get_setting("parts_markup_pct", "") or 0)
+        return 1.0 + pct / 100.0
+    except Exception:
+        return 1.0
+
+def _min_charge() -> float:
+    try:
+        return float(db.get_setting("min_job_charge", "") or 0)
+    except Exception:
+        return 0.0
+
 
 HOURLY_RATE = 95.0
 DISPATCH_FEE = 75.0
@@ -60,21 +81,27 @@ def estimate_labor_hours(service_type: str, problem_description: str) -> float:
 
 def calculate_total_cost(service_type: str, problem_description: str,
                          parts_cost: float = 0.0) -> dict:
-    """Full quote math: labor @ _rate(), parts, dispatch fee, tax."""
+    """Full quote math: labor @ _rate(), marked-up parts, dispatch, tax."""
     rate = _rate()
     dispatch = _dispatch() if _dispatch() >= 0 else DISPATCH_FEE
+    markup = _parts_markup()
+    parts = round(parts_cost * markup, 2)   # parts margin from intake
     labor_hours = estimate_labor_hours(service_type, problem_description)
     labor_cost = round(labor_hours * rate, 2)
-    subtotal = round(labor_cost + parts_cost + dispatch, 2)
-    tax = round(subtotal * TAX_RATE, 2)
+    subtotal = round(labor_cost + parts + dispatch, 2)
+    if _min_charge() > 0 and subtotal < _min_charge():
+        subtotal = round(_min_charge(), 2)
+    tax_rate = _tax_rate()
+    tax = round(subtotal * tax_rate, 2)
     return {
         "labor_hours": labor_hours,
         "labor_cost": labor_cost,
         "hourly_rate": rate,
-        "parts_cost": round(parts_cost, 2),
+        "parts_cost": round(parts, 2),
+        "parts_markup_pct": round((markup - 1) * 100, 1),
         "dispatch_fee": dispatch,
         "subtotal": subtotal,
-        "tax_rate": TAX_RATE,
+        "tax_rate": tax_rate,
         "tax": tax,
         "total_with_tax": round(subtotal + tax, 2),
     }

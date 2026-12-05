@@ -22,7 +22,7 @@
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
   .card + .card { margin-top: 12px; }
   label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 5px; }
-  input[type=text], input[type=tel], input[type=number], select {
+  input[type=text], input[type=tel], input[type=number], select, textarea {
     width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line);
     background: var(--bg); color: var(--text); font-size: 14px;
   }
@@ -59,33 +59,96 @@
   </header>
 
   <form id="intake">
-    <section class="sec">
-      <h2>1 · Your business</h2>
-      <div class="card">
-        <label>Business name</label>
-        <input type="text" id="biz_name" required placeholder="e.g. Island Plumbing Co.">
-        <div class="row">
-          <div><label>Hourly labour rate ($CAD)</label><input type="number" id="hourly" step="0.01" min="1" placeholder="95"></div>
-          <div><label>Dispatch fee ($CAD, 0 if none)</label><input type="number" id="dispatch" step="0.01" min="0" placeholder="75"></div>
+      <section class="sec">
+        <h2>1 · Your business</h2>
+        <div class="card">
+          <label>Business name (as customers see it)</label>
+          <input type="text" id="biz_name" required placeholder="e.g. Island Plumbing Co.">
+          <div class="row">
+            <div><label>Legal name (for invoices & payroll)</label><input type="text" id="legal_name" placeholder="Island Plumbing Co. Ltd."></div>
+            <div><label>Business phone (on invoices)</label><input type="tel" id="biz_phone" placeholder="+1..."></div>
+          </div>
+          <label>Business address (on invoices)</label>
+          <input type="text" id="biz_addr" placeholder="123 Main St, Courtenay, BC">
+          <div class="row">
+            <div><label>Service area</label><input type="text" id="area" placeholder="Comox Valley"></div>
+            <div><label>Owner mobile (SMS alerts)</label><input type="tel" id="owner_phone" placeholder="+1..."></div>
+          </div>
+          <div class="row">
+            <div><label>Owner email (reports & receipts)</label><input type="email" id="owner_email" placeholder="you@business.ca"></div>
+            <div><label>CRA business number (for payroll later)</label><input type="text" id="cra_number" placeholder="123456789 BC0001"></div>
+          </div>
+          <label>Business hours (when the phone is answered live)</label>
+          <input type="text" id="biz_hours" placeholder="Mon–Fri 8am–5pm, Sat 9am–1pm">
+          <label>Services offered</label>
+          <div class="skills" id="services"></div>
         </div>
-        <div class="row">
-          <div><label>Service area</label><input type="text" id="area" placeholder="Comox Valley"></div>
-          <div><label>Owner mobile (SMS alerts)</label><input type="tel" id="owner_phone" placeholder="+1..."></div>
+      </section>
+
+      <section class="sec">
+        <h2>2 · Money & pricing</h2>
+        <div class="card">
+          <div class="row">
+            <div><label>Hourly labour rate ($CAD)</label><input type="number" id="hourly" step="0.01" min="1" placeholder="95"></div>
+            <div><label>Dispatch fee ($CAD, 0 if none)</label><input type="number" id="dispatch" step="0.01" min="0" placeholder="75"></div>
+          </div>
+          <div class="row">
+            <div><label>Parts markup (%)</label><input type="number" id="parts_markup" step="1" min="0" placeholder="25"></div>
+            <div><label>Minimum job charge ($CAD, 0 if none)</label><input type="number" id="min_charge" step="0.01" min="0" placeholder="0"></div>
+          </div>
+          <div class="row">
+            <div><label>GST rate (%)</label><input type="number" id="gst_rate" step="0.1" min="0" value="5" placeholder="5"></div>
+            <div><label>GST number (required on invoices)</label><input type="text" id="gst_number" placeholder="123456789 RT0001"></div>
+          </div>
+          <div class="row">
+            <div><label>E-transfer email (where customers pay)</label><input type="email" id="etransfer" placeholder="payments@business.ca"></div>
+            <div><label>Payment terms (on invoices)</label><input type="text" id="payment_terms" placeholder="Due on receipt / Net 15"></div>
+          </div>
         </div>
-        <label>Services offered</label>
-        <div class="skills" id="services"></div>
-      </div>
-    </section>
+      </section>
 
-    <section class="sec">
-      <h2>2 · Your technicians</h2>
-      <div class="card" id="techs"></div>
-      <button type="button" class="addtech" id="addTech">+ Add a technician</button>
-    </section>
+      <section class="sec">
+        <h2>3 · Your AI receptionist</h2>
+        <div class="card">
+          <div class="row">
+            <div><label>Agent name (what callers hear)</label><input type="text" id="agent_name" placeholder="Bill"></div>
+            <div><label>Voice style</label>
+              <select id="agent_voice">
+                <option value="mature_male">Mature male (Bill)</option>
+                <option value="friendly_male">Friendly male</option>
+                <option value="professional_female">Professional female</option>
+                <option value="friendly_female">Friendly female</option>
+              </select>
+            </div>
+          </div>
+          <label>Greeting (first thing callers hear)</label>
+          <textarea id="greeting" rows="2" placeholder="Thanks for calling Island Plumbing — this is Bill. How can we help?"></textarea>
+          <label>After-hours message (when you're closed)</label>
+          <textarea id="after_hours" rows="2" placeholder="You've reached Island Plumbing outside business hours. Leave a message and we'll call you back first thing — or text us anytime."></textarea>
+        </div>
+      </section>
 
-    <button type="submit" class="submit" id="go">Save & import into the system</button>
-    <div class="msg" id="msg"></div>
-  </form>
+      <section class="sec">
+        <h2>4 · Your technicians</h2>
+        <div class="card" id="techs"></div>
+        <button type="button" class="addtech" id="addTech">+ Add a technician</button>
+      </section>
+
+      <section class="sec">
+        <h2>5 · Extras (optional)</h2>
+        <div class="card">
+          <div class="row">
+            <div><label>Website</label><input type="text" id="website" placeholder="https://islandplumbing.ca"></div>
+            <div><label>Google Business page (for review requests)</label><input type="text" id="google_business" placeholder="https://g.page/..."></div>
+          </div>
+          <label>Bookkeeper contact (for GST prep & reports)</label>
+          <input type="text" id="bookkeeper" placeholder="Name / email / phone">
+        </div>
+      </section>
+
+      <button type="submit" class="submit" id="go">Save & import into the system</button>
+      <div class="msg" id="msg"></div>
+    </form>
 </div>
 
 <script>
@@ -159,14 +222,33 @@ document.getElementById("intake").onsubmit = async (e) => {
     skill: +t.querySelector(".t-skill").value,
   })).filter(t => t.name);
   const payload = {
-    business_name: document.getElementById("biz_name").value.trim(),
-    hourly_rate: parseFloat(document.getElementById("hourly").value || 0),
-    dispatch_fee: parseFloat(document.getElementById("dispatch").value || 0),
-    service_area: document.getElementById("area").value.trim(),
-    owner_phone: document.getElementById("owner_phone").value.trim(),
-    services: [...chosenSvc],
-    technicians: techs,
-  };
+      business_name: document.getElementById("biz_name").value.trim(),
+      legal_name: document.getElementById("legal_name").value.trim(),
+      business_address: document.getElementById("biz_addr").value.trim(),
+      business_phone: document.getElementById("biz_phone").value.trim(),
+      business_hours: document.getElementById("biz_hours").value.trim(),
+      service_area: document.getElementById("area").value.trim(),
+      owner_phone: document.getElementById("owner_phone").value.trim(),
+      owner_email: document.getElementById("owner_email").value.trim(),
+      cra_number: document.getElementById("cra_number").value.trim(),
+      hourly_rate: parseFloat(document.getElementById("hourly").value || 0),
+      dispatch_fee: parseFloat(document.getElementById("dispatch").value || 0),
+      parts_markup_pct: parseFloat(document.getElementById("parts_markup").value || 0),
+      min_job_charge: parseFloat(document.getElementById("min_charge").value || 0),
+      gst_rate: parseFloat(document.getElementById("gst_rate").value || 5),
+      gst_number: document.getElementById("gst_number").value.trim(),
+      etransfer_email: document.getElementById("etransfer").value.trim(),
+      payment_terms: document.getElementById("payment_terms").value.trim(),
+      agent_name: document.getElementById("agent_name").value.trim(),
+      agent_voice: document.getElementById("agent_voice").value,
+      greeting: document.getElementById("greeting").value.trim(),
+      after_hours_message: document.getElementById("after_hours").value.trim(),
+      services: [...chosenSvc],
+      technicians: techs,
+      website: document.getElementById("website").value.trim(),
+      google_business: document.getElementById("google_business").value.trim(),
+      bookkeeper_contact: document.getElementById("bookkeeper").value.trim(),
+    };
   if (!payload.business_name) { msg.className = "msg bad"; msg.textContent = "Business name is required."; return; }
   msg.className = ""; msg.textContent = "Saving…";
   try {

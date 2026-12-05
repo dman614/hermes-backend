@@ -853,6 +853,8 @@ async def pay_page(request: Request, invoice_id: int, t: str = ""):
         return RedirectResponse("/login", status_code=302)
     amount = float(inv.get("total") or 0)
     paid = inv.get("status") == "paid"
+    BUSINESS_NAME = db.get_setting("business_name", "") or "Your Business"
+    etransfer = db.get_setting("etransfer_email", "") or "payments@yourbusiness.ca"
     html = f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -874,8 +876,8 @@ async def pay_page(request: Request, invoice_id: int, t: str = ""):
 <div class="card">
   <h1>Invoice #{invoice_id}</h1>
   <div class="amt">${amount:,.2f}</div>
-  <div class="sub">Comox Valley Home Services · {inv.get('customer_name') or ''}</div>
-  <div class="sub" style="margin-top:8px">E-transfer to <b>payments@yourbusiness.ca</b> — then confirm below.</div>
+  <div class="sub">${BUSINESS_NAME} · {inv.get('customer_name') or ''}</div>
+  <div class="sub" style="margin-top:8px">E-transfer to <b>{etransfer}</b> — then confirm below.</div>
   <button class="btn" id="pay" {'disabled' if paid else ''}>{'✓ Paid — thank you!' if paid else 'I have sent the e-transfer'}</button>
   <div class="ok" id="msg"></div>
 </div>
@@ -1050,13 +1052,36 @@ async def intake_page():
     return FileResponse("intake.html")
 
 class IntakeBody(BaseModel):
+    # Business
     business_name: str = ""
-    hourly_rate: float = 0
-    dispatch_fee: float = 0
+    legal_name: str = ""
+    business_address: str = ""
+    business_phone: str = ""
+    business_hours: str = ""
     service_area: str = ""
     owner_phone: str = ""
+    owner_email: str = ""
+    cra_number: str = ""
+    # Money
+    hourly_rate: float = 0
+    dispatch_fee: float = 0
+    parts_markup_pct: float = 0
+    min_job_charge: float = 0
+    gst_rate: float = 5.0
+    gst_number: str = ""
+    etransfer_email: str = ""
+    payment_terms: str = ""
+    # Voice
+    agent_name: str = ""
+    greeting: str = ""
+    after_hours_message: str = ""
+    # Team
     services: list = []
     technicians: list = []
+    # Extras
+    website: str = ""
+    google_business: str = ""
+    bookkeeper_contact: str = ""
 
 @app.post("/api/intake/submit")
 async def intake_submit(body: IntakeBody):
@@ -1069,7 +1094,8 @@ async def intake_submit(body: IntakeBody):
     # persist draft first
     intake = db.save_intake(payload)
 
-    # 1) business pricing -> settings table (survives restarts, read by quote engine)
+    # 1) business pricing + identity -> settings table (survives restarts,
+    #    read by quote engine, invoice view, pay page, SMS templates)
     if body.hourly_rate > 0:
         db.set_setting("hourly_rate", str(body.hourly_rate))
     if body.dispatch_fee >= 0:
@@ -1077,7 +1103,28 @@ async def intake_submit(body: IntakeBody):
     db.set_setting("business_name", body.business_name)
     db.set_setting("service_area", body.service_area)
     db.set_setting("owner_phone", body.owner_phone)
-
+    for key, val in [
+        ("legal_name", body.legal_name),
+        ("business_address", body.business_address),
+        ("business_phone", body.business_phone),
+        ("business_hours", body.business_hours),
+        ("owner_email", body.owner_email),
+        ("cra_number", body.cra_number),
+        ("parts_markup_pct", str(body.parts_markup_pct) if body.parts_markup_pct else ""),
+        ("min_job_charge", str(body.min_job_charge) if body.min_job_charge else ""),
+        ("gst_rate", str(body.gst_rate) if body.gst_rate else "5.0"),
+        ("gst_number", body.gst_number),
+        ("etransfer_email", body.etransfer_email),
+        ("payment_terms", body.payment_terms),
+        ("agent_name", body.agent_name),
+        ("greeting", body.greeting),
+        ("after_hours_message", body.after_hours_message),
+        ("website", body.website),
+        ("google_business", body.google_business),
+        ("bookkeeper_contact", body.bookkeeper_contact),
+    ]:
+        if val:
+            db.set_setting(key, val)
     # 2) technicians -> tech table with PIN + skills map
     import secrets as _sec
     created = []
