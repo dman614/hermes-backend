@@ -1299,6 +1299,65 @@ async def tech_remove_job_part(request: Request, job_part_id: int):
     removed = db.remove_job_part(job_part_id)
     return {"success": removed > 0, "removed": removed}
 
+@app.post("/api/tech/receipts")
+async def tech_upload_receipt(request: Request, job_id: int = 0, vendor: str = ""):
+    """Tech photographs a supplier receipt on the job and uploads it.
+    The photo is stored in the DB; the owner's sync script pulls it into
+    the accounting workbook (bill_scan.py reads it)."""
+    tech = _tech_from_token(request)
+    if not tech:
+        return Response(content=json.dumps({"detail": "Not authenticated"}),
+                        status_code=401, media_type="application/json")
+    form = await request.form()
+    file = form.get("file")
+    if not file or not getattr(file, "filename", ""):
+        return {"success": False, "error": "no file uploaded"}
+    data = await file.read()
+    if not data:
+        return {"success": False, "error": "empty file"}
+    if len(data) > 15 * 1024 * 1024:
+        return {"success": False, "error": "photo too large (max 15 MB)"}
+    row = db.add_receipt(
+        tech_id=tech["id"],
+        job_id=int(job_id) if job_id else None,
+        filename=file.filename or "receipt.jpg",
+        content_type=file.content_type or "image/jpeg",
+        image=data,
+        vendor=vendor,
+    )
+    return {"success": True, "receipt": row}
+
+@app.get("/api/receipts")
+async def owner_list_receipts(request: Request, status: str = ""):
+    """Owner: list receipt metadata (photos downloadable by id)."""
+    if not auth.is_authenticated(request):
+        return Response(content=json.dumps({"detail": "Not authenticated"}),
+                        status_code=401, media_type="application/json")
+    receipts = db.list_receipts(status=status)
+    return {"receipts": receipts, "count": len(receipts)}
+
+@app.get("/api/receipts/{receipt_id}/image")
+async def owner_receipt_image(request: Request, receipt_id: int):
+    """Owner: download a receipt photo (also used by the sync script)."""
+    if not auth.is_authenticated(request):
+        return Response(content=json.dumps({"detail": "Not authenticated"}),
+                        status_code=401, media_type="application/json")
+    r = db.get_receipt_image(receipt_id)
+    if not r:
+        return Response(content="not found", status_code=404)
+    return Response(content=r["image"],
+                    media_type=r.get("content_type") or "image/jpeg",
+                    headers={"Content-Disposition": f'inline; filename="{r.get("filename") or "receipt.jpg"}"'})
+
+@app.post("/api/receipts/{receipt_id}/processed")
+async def owner_mark_receipt_processed(request: Request, receipt_id: int):
+    """Owner/sync: mark a receipt as processed (entered into the books)."""
+    if not auth.is_authenticated(request):
+        return Response(content=json.dumps({"detail": "Not authenticated"}),
+                        status_code=401, media_type="application/json")
+    ok = db.mark_receipt_processed(receipt_id)
+    return {"success": ok, "receipt_id": receipt_id}
+
 # ---------------------------------------------------------------------------
 # Run
 # ---------------------------------------------------------------------------

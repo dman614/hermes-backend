@@ -148,6 +148,19 @@ CREATE TABLE IF NOT EXISTS job_parts (
     added_by     TEXT NOT NULL DEFAULT 'tech',   -- tech | owner
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS receipts (
+    id           SERIAL PRIMARY KEY,
+    technician_id INTEGER REFERENCES technicians(id),
+    job_id       INTEGER REFERENCES jobs(id),
+    filename     TEXT,
+    content_type TEXT,
+    image        BYTEA,                          -- the photo itself
+    vendor       TEXT,
+    amount       NUMERIC(10,2),
+    status       TEXT NOT NULL DEFAULT 'new',     -- new | processed
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 """
 
 
@@ -788,6 +801,56 @@ class Database:
         return round(sum(float(p["unit_price"]) * int(p["qty"]) for p in parts), 2)
 
     # ------------------------------------------------------------------
+    # Receipts (tech photographs supplier bills on the job)
+    # ------------------------------------------------------------------
+    def add_receipt(self, tech_id: int, job_id: int | None, filename: str,
+                    content_type: str, image: bytes, vendor: str = "",
+                    amount: float | None = None) -> dict:
+        with self.connect() as conn:
+            row = conn.execute(
+                """
+                INSERT INTO receipts (technician_id, job_id, filename,
+                                      content_type, image, vendor, amount)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                RETURNING id, technician_id, job_id, filename, vendor, amount, status, created_at
+                """,
+                (tech_id, job_id, filename, content_type, image, vendor, amount),
+            ).fetchone()
+        return self._serialize(row)
+
+    def list_receipts(self, status: str = "", limit: int = 50) -> list:
+        """Receipt metadata (no image bytes) for the owner + sync script."""
+        with self.connect() as conn:
+            sql = ("SELECT id, technician_id, job_id, filename, vendor, amount, "
+                   "status, created_at FROM receipts")
+            params = []
+            if status:
+                sql += " WHERE status = %s"
+                params.append(status)
+            sql += " ORDER BY created_at DESC LIMIT %s"
+            params.append(limit)
+            rows = conn.execute(sql, params).fetchall()
+        return [self._serialize(r) for r in rows]
+
+    def get_receipt_image(self, receipt_id: int) -> dict | None:
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT id, filename, content_type, image FROM receipts WHERE id = %s",
+                (receipt_id,),
+            ).fetchone()
+        if not row:
+            return None
+        d = dict(row)
+        d["image"] = bytes(d["image"]) if d.get("image") else b""
+        return d
+
+    def mark_receipt_processed(self, receipt_id: int) -> bool:
+        with self.connect() as conn:
+            cur = conn.execute(
+                "UPDATE receipts SET status = 'processed' WHERE id = %s",
+                (receipt_id,),
+            )
+            return cur.rowcount > 0
     # Technician app (time tracking)
     # ------------------------------------------------------------------
     def get_technician(self, tech_id: int) -> dict | None:

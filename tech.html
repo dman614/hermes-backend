@@ -289,6 +289,43 @@ function jobPartsPanel(jobId) {
   return panel;
 }
 
+function receiptPanel(jobId) {
+  // tech photographs a supplier receipt on the job -> uploads to server
+  const panel = document.createElement("div");
+  panel.className = "parts-panel";
+  panel.innerHTML = `
+    <div class="pp-search">
+      <input type="file" id="rc-file" accept="image/*" capture="environment" style="flex:1;font-size:13px">
+    </div>
+    <div class="pp-search">
+      <input placeholder="Vendor (optional)" id="rc-vendor" style="flex:1;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text);font-size:13px">
+    </div>
+    <div class="pp-actions">
+      <button id="rc-go">📷 Upload receipt</button>
+      <button id="rc-cancel" class="ghost">Cancel</button>
+    </div>
+    <div class="pp-note" id="rc-msg"></div>`;
+  panel.querySelector("#rc-cancel").onclick = () => panel.remove();
+  panel.querySelector("#rc-go").onclick = async () => {
+    const file = panel.querySelector("#rc-file").files[0];
+    const msg = panel.querySelector("#rc-msg");
+    if (!file) { msg.textContent = "Take or choose a photo first."; return; }
+    const fd = new FormData();
+    fd.append("file", file);
+    const vendor = panel.querySelector("#rc-vendor").value.trim();
+    msg.textContent = "Uploading…";
+    try {
+      const r = await fetch(`${API}/api/tech/receipts?job_id=${jobId}&vendor=${encodeURIComponent(vendor)}`, {
+        method: "POST", headers: {Authorization: "Bearer " + token}, body: fd,
+      });
+      const d = await r.json();
+      msg.textContent = d.success ? "✓ Receipt uploaded — it'll land in the office books." : (d.error || "Upload failed");
+      if (d.success) setTimeout(() => panel.remove(), 2500);
+    } catch (e) { msg.textContent = "Upload failed — check connection."; }
+  };
+  return panel;
+}
+
 /* ---------------- main load ---------------- */
 async function load() {
   const d = await j(API + "/api/tech/me");
@@ -343,7 +380,8 @@ async function load() {
       ${job.problem_description ? `<div class="desc">${job.problem_description}</div>` : ""}
       <div class="timer">job time today: <b data-jobt="${job.id}">${fmtDur(mins)}</b></div>
             <button class="tbtn ${doing ? "on" : "off"}" data-job="${job.id}">${doing ? "■ Stop job timer (pause)" : "▶ Start job timer"}</button>
-            <button class="tbtn parts" data-parts="${job.id}">🔩 Parts for this job</button>`;
+            <button class="tbtn parts" data-parts="${job.id}">🔩 Parts for this job</button>
+            <button class="tbtn receipt" data-receipt="${job.id}">📷 Receipt</button>`;
     const tbtn = card_el.querySelector(".tbtn");
     tbtn.onclick = async (e) => {
       const bid = +e.target.dataset.job;
@@ -363,7 +401,12 @@ async function load() {
     pbtn.onclick = () => {
       const panel = jobPartsPanel(job.id);
       pbtn.replaceWith(panel);
-    };
+        };
+    const rbtn = card_el.querySelector(".tbtn.receipt");
+    rbtn.onclick = () => {
+      const panel = receiptPanel(job.id);
+      rbtn.replaceWith(panel);
+        };
     jobs.appendChild(card_el);
   }
   // day summary (live numbers come from the API; tick the running job locally)
