@@ -14,6 +14,18 @@ BUSINESS_NAME = os.getenv("BUSINESS_NAME", "Comox Valley Home Services")
 BUSINESS_REGION = os.getenv("BUSINESS_REGION", "Comox Valley, BC")
 BUSINESS_PHONE = os.getenv("BUSINESS_PHONE", "+1 (778) 909-4293")
 
+def _gst_number() -> str:
+    """Client's GST number: settings table (set by intake form) first,
+    then env var, then empty (invoice omits the line if unknown)."""
+    try:
+        from db import db
+        val = db.get_setting("gst_number", "")
+        if val:
+            return val
+    except Exception:
+        pass
+    return os.getenv("GST_NUMBER", "") or ""
+
 DISPATCH_FEE = 75.0
 TAX_RATE = 0.05
 
@@ -93,7 +105,7 @@ def render_invoice_html(inv: dict) -> str:
     <div class="co">
       <h1>{BUSINESS_NAME}</h1>
       <p>{BUSINESS_REGION} &nbsp;•&nbsp; {BUSINESS_PHONE}</p>
-      <p>GST #12345 6789 RT001</p>
+      {f"<p>GST # {_gst_number()}</p>" if _gst_number() else ""}
     </div>
     <div class="doc-title">
       <h2>INVOICE</h2>
