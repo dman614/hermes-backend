@@ -1023,6 +1023,12 @@ async def set_tech_active(request: Request, tech_id: int, active: str = "true"):
 # Technician app (mobile time tracking). PIN auth, separate from owner auth.
 # ---------------------------------------------------------------------------
 
+@app.get("/owner")
+async def owner_app_page():
+    """Owner-operator mobile app: dashboard-lite + full field tools.
+    Single password login; the owner uses every tech tool too."""
+    return Response(content=_render_page("owner.html"), media_type="text/html")
+
 @app.get("/tech")
 async def tech_page():
     """Phone-first app for service techs (static page, PIN-gated below)."""
@@ -1157,6 +1163,27 @@ async def intake_submit(body: IntakeBody):
 class TechLoginBody(BaseModel):
     pin: str
 
+@app.post("/api/owner/field-access")
+async def owner_field_access(request: Request, tech_id: int = 0):
+    """Owner-operator mode: the owner works in the field too. Returns a
+    tech bearer token so the /owner app can use every tech tool (clock,
+    timers, parts, receipt camera). owner session only."""
+    if not auth.is_authenticated(request):
+        return Response(content=json.dumps({"detail": "Not authenticated"}),
+                        status_code=401, media_type="application/json")
+    techs = db.list_technicians()
+    if not techs:
+        return {"success": False, "error": "no technicians exist yet — add one in the dashboard first"}
+    # pick the requested tech, else the first active one, else the first
+    t = next((x for x in techs if x["id"] == tech_id), None)
+    if not t:
+        t = next((x for x in techs if x.get("active")), None) or techs[0]
+
+    import hashlib as _hl, hmac as _hm, time as _t
+    payload = f"{t['id']}.{int(_t.time()) + 86400}"
+    sig = _hm.new(auth._secret(), payload.encode(), _hl.sha256).hexdigest()
+    return {"success": True, "tech": {"id": t["id"], "name": t["name"]},
+            "token": f"{payload}.{sig}"}
 @app.post("/api/tech/login")
 async def tech_login(body: TechLoginBody):
     """Verify a tech's PIN; return a signed tech token (24h)."""
