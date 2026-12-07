@@ -68,6 +68,9 @@
   <div class="pill">
     <span id="db-dot" class="db"></span><span id="db-label">checking DB…</span>
     <span id="refresh-stamp" style="margin-left:14px;color:var(--muted)"></span>
+    <label style="margin-left:14px;font-size:12px;color:var(--muted);cursor:pointer">
+      <input type="checkbox" id="show-done" style="vertical-align:-2px"> show completed
+    </label>
     <button id="techs-btn" style="margin-left:14px;padding:4px 12px;font-size:12px;cursor:pointer;
             background:transparent;border:1px solid var(--line);border-radius:6px;color:var(--muted)">👷 Techs</button>
     <button id="logout" style="margin-left:14px;padding:4px 12px;font-size:12px;cursor:pointer;
@@ -122,11 +125,23 @@ async function load() {
     .map(([k,v]) => `<div class="stat"><b>${v}</b><span style="text-transform:capitalize">${k}</span></div>`)
     .join("") + `<div class="stat"><b>${counts.total}</b><span>total jobs</span></div>`;
 
+  // hide completed/paid/cancelled jobs by default — the board shows work to do
+  const showDone = document.getElementById("show-done").checked;
+  const visible = showDone ? jobs : jobs.filter(j => !["paid","cancelled"].includes(j.status));
+  const doneCount = jobs.length - visible.length;
+
   const box = document.getElementById("jobs");
-  if (!jobs.length) { box.innerHTML = `<div class="empty">No jobs yet. Call the Twilio number and it will show up here.</div>`; return; }
+  if (!visible.length) {
+    box.innerHTML = doneCount
+      ? `<div class="empty">No open jobs — ${doneCount} completed job(s) hidden. <a href="#" id="show-done-link">Show completed</a></div>`
+      : `<div class="empty">No jobs yet. Call the Twilio number and it will show up here.</div>`;
+    const link = document.getElementById("show-done-link");
+    if (link) link.onclick = (e) => { e.preventDefault(); document.getElementById("show-done").checked = true; load(); };
+    return;
+  }
 
   box.innerHTML = "";
-  for (const job of jobs) {
+  for (const job of visible) {
     const card = document.createElement("div");
     card.className = "job";
     card.innerHTML = `
@@ -434,6 +449,7 @@ async function techPanel() {
   jobsBox.parentNode.insertBefore(panel, jobsBox);
 }
 document.getElementById("techs-btn").onclick = techPanel;
+document.getElementById("show-done").addEventListener("change", load);
 
 // pause the auto-poll while an edit/reassign form is open
 const pollLoad = window.setInterval(() => { if (!formOpen) load(); }, 20000);
