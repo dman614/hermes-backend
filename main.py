@@ -943,9 +943,13 @@ async def sync_calls():
     return {"success": True, **result}
 
 @app.post("/api/jobs/cleanup")
-async def cleanup_jobs(keep_last: int = 10):
+async def cleanup_jobs(request: Request, keep_last: int = 10):
     """Delete test/noise jobs (empty refs, unknown service, abandoned).
-    Keeps genuine entries by default; pass keep_last to adjust."""
+    Keeps genuine entries by default; pass keep_last to adjust.
+    Owner session only."""
+    if not auth.is_authenticated(request):
+        return Response(content=json.dumps({"detail": "Not authenticated"}),
+                        status_code=401, media_type="application/json")
     jobs = db.list_jobs(limit=200)
     keep = []
     for j in jobs:
@@ -962,8 +966,11 @@ async def cleanup_jobs(keep_last: int = 10):
     return {"deleted": deleted, "kept": len(keep), "remaining": len(jobs) - deleted}
 
 @app.post("/api/jobs/delete")
-async def delete_jobs_endpoint(job_id: int):
-    """Delete a single job by id (dashboard housekeeping)."""
+async def delete_jobs_endpoint(request: Request, job_id: int):
+    """Delete a single job by id (dashboard housekeeping). Owner session only."""
+    if not auth.is_authenticated(request):
+        return Response(content=json.dumps({"detail": "Not authenticated"}),
+                        status_code=401, media_type="application/json")
     deleted = db.delete_jobs([job_id])
     return {"deleted": deleted}
 

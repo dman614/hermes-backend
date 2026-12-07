@@ -617,14 +617,16 @@ class Database:
         return [self._serialize(r) for r in rows]
 
     def delete_jobs(self, ids: list) -> int:
-        """Delete jobs by id (and cascade quotes/appointments/invoices)."""
+        """Delete jobs by id. Children that lack ON DELETE CASCADE
+        (time_entries, receipts) are removed first, then the job."""
         if not ids:
             return 0
         with self.connect() as conn:
-            cur = conn.execute("DELETE FROM jobs WHERE id = ANY(%s)", (ids,))
+            # these two tables reference jobs WITHOUT cascade — clear them first
+            conn.execute("DELETE FROM time_entries WHERE job_id = ANY(%s::int[])", (ids,))
+            conn.execute("DELETE FROM receipts WHERE job_id = ANY(%s::int[])", (ids,))
+            cur = conn.execute("DELETE FROM jobs WHERE id = ANY(%s::int[])", (ids,))
             return cur.rowcount
-
-    # ------------------------------------------------------------------
     # Parts catalog (pricing data imported from manufacturers)
     # ------------------------------------------------------------------
     def upsert_part(self, part: dict) -> dict:
