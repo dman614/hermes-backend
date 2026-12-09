@@ -862,12 +862,14 @@ class Database:
     # ------------------------------------------------------------------
     # Appointment reminders (day-before SMS)
     # ------------------------------------------------------------------
-    def appointments_due_reminder(self, window_h: float = 30) -> list:
-        """Appointments happening in ~24-30h that haven't had a reminder yet.
+    def appointments_due_reminder(self, window_h: float = 24) -> list:
+        """Appointments happening in ~24-48h that haven't had a reminder yet.
 
-        Window: scheduled_at between now+h and now+(h+6), status scheduled,
+        Window: scheduled_at between now+h and now+(h+24), status scheduled,
         a customer phone on file, and reminder_sent_at still empty. Joins the
         job for the customer's name/phone and the tech for the booking.
+        A 24h-wide window suits a once-daily cron: every appointment 1-2 days
+        out is caught on the nightly pass.
         """
         with self.connect() as conn:
             rows = conn.execute(
@@ -885,10 +887,9 @@ class Database:
                   AND a.scheduled_at <= now() + make_interval(hours => %s)
                 ORDER BY a.scheduled_at
                 """,
-                (window_h, window_h + 6),
+                (window_h, window_h + 24),
             ).fetchall()
         return [self._serialize(r) for r in rows]
-
     def mark_appointment_reminded(self, appointment_id: int) -> bool:
         with self.connect() as conn:
             cur = conn.execute(
