@@ -63,6 +63,16 @@ def send_sms(to: str | None, body: str) -> dict:
         return {"sent": False, "error": str(exc)}
 
 
+def send_appointment_reminder(phone: str | None, when: str, tech_name: str = "",
+                              customer_name: str = "") -> dict:
+    """Day-before reminder for an upcoming appointment."""
+    greet = f"{customer_name}, " if customer_name else ""
+    tech = f" with technician {tech_name}" if tech_name else ""
+    body = (f"{BUSINESS_NAME}: {greet}quick reminder that we'll see you "
+            f"{when}{tech}. Reply STOP to opt out.")
+    return send_sms(phone, body)
+
+
 def send_customer_confirmation(phone: str | None, tech_name: str, when: str) -> dict:
     body = (f"{BUSINESS_NAME}: your appointment is confirmed "
             f"for {when} with technician {tech_name}. "

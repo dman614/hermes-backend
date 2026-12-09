@@ -99,6 +99,9 @@ CREATE TABLE IF NOT EXISTS appointments (
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- live DBs already have appointments without `reminder_sent_at`; add if missing
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS reminder_sent_at TIMESTAMPTZ;
+
 CREATE TABLE IF NOT EXISTS invoices (
     id           SERIAL PRIMARY KEY,
     job_id       INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
@@ -853,6 +856,44 @@ class Database:
             cur = conn.execute(
                 "UPDATE receipts SET status = 'processed' WHERE id = %s",
                 (receipt_id,),
+            )
+            return cur.rowcount > 0
+
+    # ------------------------------------------------------------------
+    # Appointment reminders (day-before SMS)
+    # ------------------------------------------------------------------
+    def appointments_due_reminder(self, window_h: float = 30) -> list:
+        """Appointments happening in ~24-30h that haven't had a reminder yet.
+
+        Window: scheduled_at between now+h and now+(h+6), status scheduled,
+        a customer phone on file, and reminder_sent_at still empty. Joins the
+        job for the customer's name/phone and the tech for the booking.
+        """
+        with self.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT a.id, a.scheduled_at, j.customer_phone, j.customer_name,
+                       t.name AS tech_name
+                FROM appointments a
+                JOIN jobs j ON j.id = a.job_id
+                LEFT JOIN technicians t ON t.id = a.technician_id
+                WHERE a.status = 'scheduled'
+                  AND a.reminder_sent_at IS NULL
+                  AND j.customer_phone IS NOT NULL
+                  AND j.customer_phone <> ''
+                  AND a.scheduled_at > now() + make_interval(hours => %s)
+                  AND a.scheduled_at <= now() + make_interval(hours => %s)
+                ORDER BY a.scheduled_at
+                """,
+                (window_h, window_h + 6),
+            ).fetchall()
+        return [self._serialize(r) for r in rows]
+
+    def mark_appointment_reminded(self, appointment_id: int) -> bool:
+        with self.connect() as conn:
+            cur = conn.execute(
+                "UPDATE appointments SET reminder_sent_at = now() WHERE id = %s",
+                (appointment_id,),
             )
             return cur.rowcount > 0
     # Technician app (time tracking)

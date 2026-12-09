@@ -26,7 +26,7 @@ from billing_agent import generate_invoice, record_payment, run_followups, find_
 from invoice_view import render_invoice_html
 from voice_bridge import register_end_callback, handle_twilio_stream
 from eleven_sync import sync_new_conversations
-from sms import send_sms
+from sms import send_sms, send_appointment_reminder
 import auth as auth
 
 load_dotenv()
@@ -1369,6 +1369,46 @@ async def owner_list_receipts(request: Request, status: str = ""):
                         status_code=401, media_type="application/json")
     receipts = db.list_receipts(status=status)
     return {"receipts": receipts, "count": len(receipts)}
+
+@app.post("/api/reminders/run")
+async def run_appointment_reminders(request: Request):
+    """Send day-before SMS reminders for upcoming appointments.
+
+    Owner session required (the nightly server-side job calls this with the
+    dashboard password). One pass: sends reminders for every appointment in
+    the ~24-30h window and marks them so they're not re-sent.
+    """
+    if not auth.is_authenticated(request):
+        return Response(content=json.dumps({"detail": "Not authenticated"}),
+                        status_code=401, media_type="application/json")
+    due = db.appointments_due_reminder()
+    sent, skipped = 0, 0
+    for a in due:
+        when = ""
+        try:
+            when = a["scheduled_at"].strftime("%a %b %-d at %-I:%M %p")
+        except Exception:
+            when = str(a["scheduled_at"])
+        r = send_appointment_reminder(
+            a.get("customer_phone"), when, a.get("tech_name") or "",
+            a.get("customer_name") or "")
+        if r.get("sent"):
+            db.mark_appointment_reminded(a["id"])
+            sent += 1
+        else:
+            skipped += 1
+            log.warning("Reminder failed for appointment %s: %s", a["id"], r)
+    return {"success": True, "reminders_sent": sent, "skipped": skipped,
+            "due_found": len(due)}
+
+@app.get("/api/reminders/due")
+async def reminders_due(request: Request):
+    """Owner info: which appointments are currently in the reminder window."""
+    if not auth.is_authenticated(request):
+        return Response(content=json.dumps({"detail": "Not authenticated"}),
+                        status_code=401, media_type="application/json")
+    due = db.appointments_due_reminder()
+    return {"due": due, "count": len(due)}
 
 @app.get("/api/receipts/{receipt_id}/image")
 async def owner_receipt_image(request: Request, receipt_id: int):
