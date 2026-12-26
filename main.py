@@ -782,9 +782,9 @@ async def add_tech(name: str, specialties: str = "", phone: str = ""):
 
 @app.post("/api/technicians/{tech_id}/pin")
 async def set_pin(tech_id: int, pin: str):
-    """Set a technician's app PIN (4 digits)."""
-    if not pin.isdigit() or len(pin) < 4:
-        return {"success": False, "error": "PIN must be 4+ digits"}
+    """Set a technician's app PIN (6 digits)."""
+    if not pin.isdigit() or len(pin) != 6:
+        return {"success": False, "error": "PIN must be exactly 6 digits"}
     ok = db.set_technician_pin(tech_id, pin)
     return {"success": ok, "technician_id": tech_id}
 
@@ -1286,7 +1286,7 @@ async def intake_submit(body: IntakeBody):
             continue
         trades = [x.lower() for x in t.get("trades", []) if x]
         skills = {trade: int(t.get("skill") or 3) for trade in trades}
-        pin = str(_sec.randbelow(9000) + 1000).zfill(4)
+        pin = str(_sec.randbelow(900000) + 100000).zfill(6)
         tech = db.create_technician({
             "name": t["name"],
             "phone": t.get("phone", ""),

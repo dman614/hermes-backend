@@ -59,12 +59,12 @@ CREATE TABLE IF NOT EXISTS technicians (
     phone        TEXT,
     max_jobs_per_day INTEGER NOT NULL DEFAULT 3,
     is_active    BOOLEAN NOT NULL DEFAULT TRUE,
-    pin          TEXT NOT NULL DEFAULT '0000',
+    pin          TEXT NOT NULL DEFAULT '000000',
     skills       JSONB NOT NULL DEFAULT '{}'   -- per-specialty level 1-5, e.g. {"plumbing": 3}
 );
 
 -- live DBs already have technicians without `pin`; add if missing
-ALTER TABLE technicians ADD COLUMN IF NOT EXISTS pin TEXT NOT NULL DEFAULT '0000';
+ALTER TABLE technicians ADD COLUMN IF NOT EXISTS pin TEXT NOT NULL DEFAULT '000000';
 ALTER TABLE technicians ADD COLUMN IF NOT EXISTS skills JSONB NOT NULL DEFAULT '{}';
 
 CREATE TABLE IF NOT EXISTS client_intake (
@@ -410,7 +410,7 @@ class Database:
                 """,
                 (tech["name"], tech.get("specialties", []),
                  tech.get("phone"), tech.get("max_jobs_per_day", 3),
-                 tech.get("pin", "0000"),
+                 tech.get("pin", "000000"),
                  json.dumps(tech.get("skills", {}))),
             ).fetchone()
         result = self._serialize(row)

@@ -111,7 +111,7 @@
 <!-- PIN screen -->
 <div id="pinScreen" class="pinwrap">
   <h1>🔧 Full Circle</h1>
-  <p>Enter your 4-digit PIN</p>
+  <p>Enter your 6-digit PIN</p>
   <div class="dots" id="dots"></div>
   <div class="pad" id="pad"></div>
   <div class="err" id="pinErr"></div>
@@ -149,16 +149,16 @@ let shiftStartTs = null;   // ms epoch of shift open segment (null when off/paus
 /* ---------------- PIN pad ---------------- */
 (function buildPad() {
   const dots = document.getElementById("dots");
-  for (let i = 0; i < 4; i++) dots.appendChild(document.createElement("span"));
+  for (let i = 0; i < 6; i++) dots.appendChild(document.createElement("span"));
   const pad = document.getElementById("pad");
   let pin = "";
   const render = () => {
     [...dots.children].forEach((s, i) => s.classList.toggle("on", i < pin.length));
   };
   const press = (v) => {
-    if (pin.length >= 4) return;
+    if (pin.length >= 6) return;
     pin += v; render();
-    if (pin.length === 4) {
+    if (pin.length === 6) {
       setTimeout(() => {
         login(pin); pin = ""; render();
       }, 120);
