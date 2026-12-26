@@ -15,6 +15,59 @@ from sms import send_invoice_notice, send_payment_confirmation, send_sms, BUSINE
 log = logging.getLogger("hermes.billing")
 
 
+def _build_breakdown(job: dict, amount: float) -> dict:
+    """Snapshot the full itemized charge breakdown onto the invoice.
+
+    Pulls the job's most recent quote (labor, parts, dispatch, tax) and its
+    frozen part line items, so the customer's invoice shows every charge —
+    not a reconstructed "total minus $75" guess. Falls back to a single
+    service line only when no quote exists.
+    """
+    quotes = db.get_quotes_for_job(job["id"])
+    quote = quotes[0] if quotes else {}
+    if quote:
+        lines = db.get_quote_lines(quote["id"])
+        parts = []
+        for ln in lines:
+            qty = max(1, int(ln.get("qty") or 1))
+            unit = float(ln.get("unit_price") or 0)
+            parts.append({
+                "description": ln.get("description") or ln.get("part_number") or "Part",
+                "qty": qty,
+                "unit_price": round(unit, 2),
+                "line_total": round(unit * qty, 2),
+            })
+        labor = round(float(quote.get("labor_cost") or 0), 2)
+        dispatch = round(float(quote.get("dispatch_fee") or 0), 2)
+        parts_total = round(float(quote.get("parts_cost") or 0), 2)
+        tax = round(float(quote.get("tax") or 0), 2)
+        subtotal = round(labor + parts_total + dispatch, 2)
+        return {
+            "service_type": job.get("service_type") or "Home service",
+            "labor_cost": labor,
+            "dispatch_fee": dispatch,
+            "parts": parts,
+            "parts_cost": parts_total,
+            "subtotal": subtotal,
+            "tax_rate": 0.05,
+            "tax": tax,
+            "total": round(float(quote.get("total") or amount), 2),
+        }
+    # No quote on record — single service line, still arithmetically exact.
+    subtotal = round(amount / 1.05, 2)
+    return {
+        "service_type": job.get("service_type") or "Home service",
+        "labor_cost": subtotal,
+        "dispatch_fee": 0.0,
+        "parts": [],
+        "parts_cost": 0.0,
+        "subtotal": subtotal,
+        "tax_rate": 0.05,
+        "tax": round(amount - subtotal, 2),
+        "total": round(amount, 2),
+    }
+
+
 def generate_invoice(job_id: int, total: float | None = None) -> dict:
     """Create an invoice for a completed job."""
     job = db.get_job(job_id)
@@ -25,7 +78,9 @@ def generate_invoice(job_id: int, total: float | None = None) -> dict:
     if not amount:
         raise ValueError(f"Job {job_id} has no quote amount to bill against")
 
-    invoice = db.create_invoice(job_id, float(amount), status="sent")
+    breakdown = _build_breakdown(job, float(amount))
+    invoice = db.create_invoice(job_id, float(amount), status="sent",
+                                breakdown=breakdown)
     db.update_job(job_id, {"status": "invoiced", "invoice_id": invoice["id"]})
     sms = send_invoice_notice(job.get("customer_phone"), invoice["id"], float(amount),
                                   view_token=invoice.get("view_token", ""))

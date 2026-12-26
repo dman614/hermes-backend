@@ -110,11 +110,13 @@ CREATE TABLE IF NOT EXISTS invoices (
     paid_amount  NUMERIC(10,2) NOT NULL DEFAULT 0,
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
     paid_at      TIMESTAMPTZ,
-    view_token   TEXT NOT NULL DEFAULT ''
+    view_token   TEXT NOT NULL DEFAULT '',
+    breakdown    JSONB NOT NULL DEFAULT '{}'        -- full itemized charges snapshot
 );
 
 -- live DBs already have invoices without `view_token`; add if missing
 ALTER TABLE invoices ADD COLUMN IF NOT EXISTS view_token TEXT NOT NULL DEFAULT '';
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS breakdown JSONB NOT NULL DEFAULT '{}';
 
 CREATE TABLE IF NOT EXISTS parts (
     id           SERIAL PRIMARY KEY,
@@ -537,16 +539,20 @@ class Database:
     # ------------------------------------------------------------------
     # Invoices / Payments
     # ------------------------------------------------------------------
-    def create_invoice(self, job_id: int, total: float, status: str = "sent") -> dict:
+    def create_invoice(self, job_id: int, total: float, status: str = "sent",
+                       breakdown: dict | None = None) -> dict:
         import secrets as _sec
         token = _sec.token_urlsafe(16)
+        import json as _json
+        bd = _json.dumps(breakdown or {})
         with self.connect() as conn:
             row = conn.execute(
                 """
-                INSERT INTO invoices (job_id, total, status, view_token)
-                VALUES (%s, %s, %s, %s) RETURNING id, job_id, total, status, created_at, view_token
+                INSERT INTO invoices (job_id, total, status, view_token, breakdown)
+                VALUES (%s, %s, %s, %s, %s)
+                RETURNING id, job_id, total, status, created_at, view_token, breakdown
                 """,
-                (job_id, total, status, token),
+                (job_id, total, status, token, bd),
             ).fetchone()
         return self._serialize(row)
 

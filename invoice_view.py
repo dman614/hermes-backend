@@ -7,6 +7,7 @@ in a browser and prints/saves as PDF (browser print-to-PDF, no extra deps).
 """
 
 import html
+import json
 import os
 
 # Business identity per client instance (env-configurable).
@@ -42,21 +43,58 @@ def render_invoice_html(inv: dict) -> str:
     service = inv.get("service_type") or "Home service"
     created = (inv.get("created_at") or "")[:10]
 
-    # Reconstruct the breakdown exactly as quote_agent did (total includes GST):
-    # pre-tax subtotal = total / 1.05; labor = subtotal - dispatch fee.
-    subtotal = round(total / (1 + TAX_RATE), 2)
-    tax = round(total - subtotal, 2)
-    labor_cost = round(subtotal - DISPATCH_FEE, 2)
+    # Full itemized breakdown snapped at invoice time (JSONB string -> dict).
+    bd = inv.get("breakdown") or {}
+    if isinstance(bd, str):
+        try:
+            bd = json.loads(bd)
+        except Exception:
+            bd = {}
+
+    def money(x) -> str:
+        return f"${float(x or 0):,.2f}"
+
+    labor = float(bd.get("labor_cost") or 0)
+    dispatch = float(bd.get("dispatch_fee") or 0)
+    parts = bd.get("parts") or []
+    subtotal = float(bd.get("subtotal") or 0)
+    tax = float(bd.get("tax") or 0)
+    svc = bd.get("service_type") or service
 
     status_badge = "PAID" if paid else "SENT"
+
+    # Build the line-item rows from the REAL breakdown.
+    line_rows_list = []
+    if labor or not (parts or dispatch):
+        line_rows_list.append(
+            f"<tr><td>Labour and service — {e(svc)}</td>"
+            f"<td class='num'>{money(labor)}</td></tr>")
+    for p in parts:
+        desc = e(p.get("description") or "Part")
+        qty = p.get("qty") or 1
+        unit = float(p.get("unit_price") or 0)
+        line_rows_list.append(
+            f"<tr><td>{desc} × {qty} @ {money(unit)}</td>"
+            f"<td class='num'>{money(p.get('line_total'))}</td></tr>")
+    if dispatch:
+        line_rows_list.append(
+            f"<tr><td>Dispatch &amp; admin fee</td>"
+            f"<td class='num'>{money(dispatch)}</td></tr>")
+    line_rows = "\n".join(line_rows_list)
+
+    if not subtotal:
+        subtotal = round(total / 1.05, 2)
+    if not tax:
+        tax = round(total - subtotal, 2)
+    tax_pct = round((tax / subtotal * 100) if subtotal else 5)
 
     # Build conditional rows as plain strings BEFORE the f-string template
     # (f-strings on Python 3.11 cannot nest double quotes in expressions).
     paid_row = (
-        f"<tr><td>Amount paid</td><td class='num'>-${paid_amount:.2f}</td></tr>"
+        f"<tr><td>Amount paid</td><td class='num'>-{money(paid_amount)}</td></tr>"
         if paid_amount else "")
     balance_row = (
-        f"<tr class='grand'><td>Balance</td><td class='num'>${balance:.2f}</td></tr>"
+        f"<tr class='grand'><td>Balance</td><td class='num'>{money(balance)}</td></tr>"
         if not paid else "")
     payment_note = "" if paid else """
   <div class="paid-note">
@@ -130,12 +168,10 @@ def render_invoice_html(inv: dict) -> str:
 
   <table>
     <tr><th>Description</th><th class="num">Amount</th></tr>
-    <tr><td>Labor — {e(service)} (diagnosis, parts installation, &amp; service call)</td>
-        <td class="num">${labor_cost:.2f}</td></tr>
-    <tr><td>Dispatch &amp; admin fee</td><td class="num">${DISPATCH_FEE:.2f}</td></tr>
-    <tr class="total"><td>Subtotal</td><td class="num">${subtotal:.2f}</td></tr>
-    <tr><td>GST ({TAX_RATE:.0%})</td><td class="num">${tax:.2f}</td></tr>
-    <tr class="grand"><td>Total due</td><td class="num">${total:.2f}</td></tr>
+    {line_rows}
+    <tr class="total"><td>Subtotal</td><td class="num">{money(subtotal)}</td></tr>
+    <tr><td>GST ({tax_pct}%)</td><td class="num">{money(tax)}</td></tr>
+    <tr class="grand"><td>Total due</td><td class="num">{money(total)}</td></tr>
     {paid_row}
     {balance_row}
   </table>
