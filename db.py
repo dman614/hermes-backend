@@ -619,6 +619,20 @@ class Database:
             rows = conn.execute(sql, params).fetchall()
         return [self._serialize(r) for r in rows]
 
+    def list_invoices_all(self) -> list:
+        """Every invoice joined with its job (for the owner data export)."""
+        with self.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT i.id AS invoice_id, i.total, i.status, i.paid_amount,
+                       i.paid_at, i.created_at, j.customer_name, j.service_type,
+                       j.job_ref, j.customer_address, j.customer_phone
+                FROM invoices i JOIN jobs j ON j.id = i.job_id
+                ORDER BY i.created_at
+                """,
+            ).fetchall()
+        return [self._serialize(r) for r in rows]
+
     def delete_jobs(self, ids: list) -> int:
         """Delete jobs by id. Children that lack ON DELETE CASCADE
         (time_entries, receipts) are removed first, then the job."""

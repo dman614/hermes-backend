@@ -10,6 +10,9 @@ Falls back to keyword-based extraction when no OpenAI key is set.
 import os
 import json
 import logging
+import csv
+import io
+import zipfile
 from datetime import datetime
 from typing import Optional
 
@@ -930,6 +933,143 @@ async def accounting_export(since: str = ""):
     """
     rows = db.paid_invoices_since(since=since)
     return {"invoices": rows, "count": len(rows)}
+
+
+# ---------------------------------------------------------------------------
+# Owner data export (jobs.csv + invoices.csv + receipt photos + books.xlsx)
+# ---------------------------------------------------------------------------
+
+_JOBS_COLS = ["id", "job_ref", "customer_name", "customer_phone", "customer_address",
+              "service_type", "urgency", "problem_description", "status", "source",
+              "quote_amount", "appointment_at", "technician_id", "created_at", "updated_at"]
+_INVOICE_COLS = ["invoice_id", "total", "status", "paid_amount", "paid_at",
+                 "created_at", "customer_name", "service_type", "job_ref",
+                 "customer_address", "customer_phone"]
+
+
+def _build_owner_export(mode: str) -> tuple[bytes, str, int]:
+    """Assemble the owner's data-export zip in memory. Returns (bytes, filename, count)."""
+    new_mode = mode == "new"   # remember the caller's intent — used for the watermark
+    cutoff = ""
+    if new_mode:
+        cutoff = db.get_setting("last_export_at", "")
+
+    jobs = db.list_jobs(limit=10000)
+    invoices = db.list_invoices_all()
+    receipts = db.list_receipts(limit=10000)
+
+    if cutoff:
+        jobs = [j for j in jobs if (j.get("created_at") or "") > cutoff]
+        invoices = [i for i in invoices if (i.get("created_at") or "") > cutoff]
+        receipts = [r for r in receipts if (r.get("created_at") or "") > cutoff]
+
+    gst = 0.0
+    try:
+        gst = float(db.get_setting("gst_rate", "") or 0.05)
+    except (ValueError, TypeError):
+        gst = 0.05
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        # jobs.csv
+        sj = io.StringIO()
+        w = csv.writer(sj)
+        w.writerow(_JOBS_COLS)
+        for j in jobs:
+            w.writerow([j.get(c, "") or "" for c in _JOBS_COLS])
+        zf.writestr("jobs.csv", sj.getvalue())
+
+        # invoices.csv
+        si = io.StringIO()
+        w = csv.writer(si)
+        w.writerow(_INVOICE_COLS)
+        for inv in invoices:
+            w.writerow([inv.get(c, "") or "" for c in _INVOICE_COLS])
+        zf.writestr("invoices.csv", si.getvalue())
+
+        # receipt photos
+        for r in receipts:
+            rid = r.get("id")
+            img = db.get_receipt_image(rid) if rid is not None else None
+            if not img or not img.get("image"):
+                continue
+            fname = img.get("filename") or f"receipt_{rid}.jpg"
+            fname = fname.replace("/", "_").replace("\\", "_")
+            if "." not in fname.split("/")[-1]:
+                fname += ".jpg"
+            zf.writestr(f"receipts/receipt_{rid}_{fname}", img["image"])
+
+        # books.xlsx (Sales / Bills / GST — filled with this window's data)
+        from openpyxl import Workbook
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "Sales"
+        ws.append(["Date", "Invoice #", "Customer", "Service", "Job ref",
+                   "Amount", "GST", "Total", "Status"])
+        for inv in invoices:
+            paid = inv.get("status") == "paid"
+            amt = float(inv.get("total") or 0)
+            ws.append([(inv.get("paid_at") or inv.get("created_at") or "")[:10],
+                       inv.get("invoice_id") or "", inv.get("customer_name") or "",
+                       inv.get("service_type") or "", inv.get("job_ref") or "",
+                       round(amt, 2), round(amt * gst, 2), round(amt * (1 + gst), 2),
+                       "Paid" if paid else "Unpaid"])
+        wb2 = wb.create_sheet("Bills")
+        wb2.append(["Date", "Vendor", "Receipt #", "Amount", "GST"])
+        for r in receipts:
+            amt = float(r.get("amount") or 0)
+            wb2.append([(r.get("created_at") or "")[:10], r.get("vendor") or "",
+                        r.get("id") or "", round(amt, 2), round(amt * gst, 2)])
+        wb3 = wb.create_sheet("GST")
+        wb3.append(["Rate", "Note"])
+        wb3.append([gst, "collected = Sales GST total; see Sales/Bills sheets"])
+        xl = io.BytesIO()
+        wb.save(xl)
+        zf.writestr("books.xlsx", xl.getvalue())
+
+    # advance the watermark only after a successful assembly, and only for "new"
+    if new_mode:
+        newest = max([(j.get("created_at") or "") for j in jobs]
+                     + [(i.get("created_at") or "") for i in invoices]
+                     + [(r.get("created_at") or "") for r in receipts]
+                     or [""])
+        if newest:
+            db.set_setting("last_export_at", newest)
+
+    slug = "".join(ch for ch in (_BUSINESS_NAME or "business") if ch.isalnum() or ch in "-_").rstrip("-").strip("-") or "business"
+    stamp = datetime.utcnow().strftime("%Y-%m-%d")
+    label = f"new-since-{cutoff[:10]}" if (new_mode and cutoff) else "full-backup"
+    fname = f"{slug}-{label}-{stamp}.zip"
+    return buf.getvalue(), fname, len(jobs) + len(invoices) + len(receipts)
+
+
+@app.get("/api/export/data")
+async def owner_export_data(request: Request, mode: str = "full"):
+    """One-click data export: full backup or incremental ('new') zip.
+
+    Owner session only. `mode=new` returns only rows created after the last
+    download (watermark in settings.last_export_at); `mode=full` returns
+    everything. Downloading is a copy — nothing is deleted from the platform.
+    """
+    if not auth.is_authenticated(request):
+        return Response(content=json.dumps({"detail": "Not authenticated"}),
+                        status_code=401, media_type="application/json")
+    data, fname, count = _build_owner_export(mode)
+    return Response(
+        content=data,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"',
+                 "X-Export-Count": str(count)},
+    )
+
+
+@app.get("/api/export/status")
+async def owner_export_status(request: Request):
+    """Last-export watermark, so the button can show its real cutoff date."""
+    if not auth.is_authenticated(request):
+        return Response(content=json.dumps({"detail": "Not authenticated"}),
+                        status_code=401, media_type="application/json")
+    return {"last_export_at": db.get_setting("last_export_at", "")}
 
 @app.post("/api/followups/run")
 async def run_followups_endpoint():

@@ -53,6 +53,10 @@ input,select{width:100%;padding:11px 12px;border:1px solid var(--line);border-ra
 .err{color:var(--bad);font-size:13px;text-align:center;margin-top:8px}
 .techsel{font-size:12px;color:var(--muted);margin-bottom:8px}
 .shiftcard{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+/* Backup & transfers: desk-only. Hidden on phone-sized viewports, visible on an
+   office monitor, so an owner downloads data on their computer, not their pocket. */
+#backupCard{display:none}
+@media (min-width:701px){ #backupCard{display:block} }
 </style>
 </head>
 <body>
@@ -90,6 +94,14 @@ input,select{width:100%;padding:11px 12px;border:1px solid var(--line);border-ra
     <div class="card">
       <div class="muted" style="margin-bottom:8px">New receipts from the field — tap to view</div>
       <div id="recList"></div>
+    </div>
+
+    <!-- Backup & transfers — desk-only; hidden on small screens -->
+    <div class="card" id="backupCard">
+      <h2 style="margin:0 0 6px">Backup &amp; transfers</h2>
+      <div class="muted" style="margin-bottom:10px">Downloads your data as a zip — jobs, invoices, receipt photos, and a books spreadsheet. Downloading is a copy; nothing is removed.</div>
+      <button id="exportNew" class="bigbtn">Download new since last time</button>
+      <a href="/api/export/data?mode=full" id="exportFull" class="ghost" style="display:block;text-align:center;font-size:13px;color:var(--muted);text-decoration:underline;padding:6px 0">Download full backup</a>
     </div>
   </div>
 
@@ -331,7 +343,26 @@ async function loadMoney(){
       ? rl.map(r=>`<div class="jobline"><div class="jmain"><div class="jtitle">📄 ${esc(r.vendor||"Receipt")}</div><div class="jsub">${esc(r.amount?("$"+Number(r.amount).toFixed(2)):"unscanned")} • ${esc((r.created_at||"").slice(0,10))}</div></div><a href="/api/receipts/${r.id}/image" target="_blank"><button class="ghost">View</button></a></div>`).join("")
       : `<div class="muted">No new receipts.</div>`;
   }catch(e){ recBox.innerHTML=`<div class="muted">Couldn't load receipts.</div>`; }
+  loadExportStatus();
 }
+
+/* ---------- Backup & transfers (desk-only) ---------- */
+async function loadExportStatus(){
+  try{
+    const s = await jq(API + "/api/export/status");
+    const last = s.last_export_at || "";
+    const btn = document.getElementById("exportNew");
+    if (btn){
+      btn.textContent = last
+        ? `Download new since ${last.slice(0,10)}`
+        : "Download everything (first time)";
+    }
+  }catch(e){}
+}
+document.getElementById("exportNew").onclick = () => {
+  // navigate triggers the browser's native download (Content-Disposition: attachment)
+  window.location.href = API + "/api/export/data?mode=new";
+};
 
 /* ---------- Field tab: shift + jobs ---------- */
 async function loadField(){
