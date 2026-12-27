@@ -73,6 +73,8 @@
     </label>
     <button id="mute-btn" style="margin-left:14px;padding:4px 12px;font-size:12px;cursor:pointer;
             background:transparent;border:1px solid var(--line);border-radius:6px;color:var(--muted)">🔔 alerts on</button>
+    <button id="test-alert-btn" style="margin-left:10px;padding:4px 12px;font-size:12px;cursor:pointer;
+            background:transparent;border:1px solid var(--line);border-radius:6px;color:var(--muted)">🔊 test alert</button>
     <button id="techs-btn" style="margin-left:14px;padding:4px 12px;font-size:12px;cursor:pointer;
             background:transparent;border:1px solid var(--line);border-radius:6px;color:var(--muted)">👷 Techs</button>
     <button id="logout" style="margin-left:14px;padding:4px 12px;font-size:12px;cursor:pointer;
@@ -204,6 +206,20 @@ document.getElementById("mute-btn").onclick = async () => {
   paintMuteBtn();
 };
 paintMuteBtn();
+
+/* Test alert: fires the real chime (and a toast if permitted) regardless of
+   mute, so the owner can confirm sound + permission without waiting for a
+   live call. The button click is itself the user gesture that unlocks audio. */
+document.getElementById("test-alert-btn").onclick = async () => {
+  chime(false);                          // normal-pitch chime
+  const perm = await ensureNotifyPermission();
+  if (perm === "granted") {
+    try {
+      new Notification("🔊 Test alert", { body: "This is how a new job will sound." });
+    } catch (e) {}
+  }
+  flashTitle();
+};
 
 async function load() {
   const health = await j(API + "/health");
