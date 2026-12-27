@@ -71,6 +71,8 @@
     <label style="margin-left:14px;font-size:12px;color:var(--muted);cursor:pointer">
       <input type="checkbox" id="show-done" style="vertical-align:-2px"> show completed
     </label>
+    <button id="mute-btn" style="margin-left:14px;padding:4px 12px;font-size:12px;cursor:pointer;
+            background:transparent;border:1px solid var(--line);border-radius:6px;color:var(--muted)">🔔 alerts on</button>
     <button id="techs-btn" style="margin-left:14px;padding:4px 12px;font-size:12px;cursor:pointer;
             background:transparent;border:1px solid var(--line);border-radius:6px;color:var(--muted)">👷 Techs</button>
     <button id="logout" style="margin-left:14px;padding:4px 12px;font-size:12px;cursor:pointer;
@@ -106,6 +108,103 @@ function formatTime(iso) {
   });
 }
 
+/* ---------- new-job notifications (chime + toast + title flash) ---------- */
+let knownJobIds = new Set();      // job ids we've already seen
+let firstLoadDone = false;
+let muted = localStorage.getItem("dash-muted") === "1";
+let notifyPerm = ("Notification" in window) ? Notification.permission : "denied";
+let audioCtx = null;              // lazy Web Audio context (autoplay-safe)
+const titleBase = document.title;
+
+function paintMuteBtn() {
+  const b = document.getElementById("mute-btn");
+  if (b) b.textContent = muted ? "🔕 alerts off" : "🔔 alerts on";
+}
+
+async function ensureNotifyPermission() {
+  if (!("Notification" in window)) return "denied";
+  if (Notification.permission === "default") {
+    notifyPerm = await Notification.requestPermission();
+  } else {
+    notifyPerm = Notification.permission;
+  }
+  return notifyPerm;
+}
+
+function chime(urgent) {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    const t0 = audioCtx.currentTime;
+    const notes = urgent ? [880, 1100] : [660, 880];
+    notes.forEach((freq, i) => {
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = "sine";
+      o.frequency.value = freq;
+      const start = t0 + (urgent ? 0 : i * 0.18);
+      g.gain.setValueAtTime(0.0001, start);
+      g.gain.exponentialRampToValueAtTime(0.25, start + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, start + 0.3);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(start); o.stop(start + 0.35);
+    });
+  } catch (e) { /* audio unavailable — silently skip */ }
+}
+
+function flashTitle() {
+  let on = false;
+  const iv = setInterval(() => {
+    document.title = (on = !on) ? "🔔 New job — " + titleBase : titleBase;
+  }, 700);
+  setTimeout(() => { clearInterval(iv); document.title = titleBase; }, 12000);
+}
+
+function notifyNewJobs(newJobs) {
+  if (muted || !newJobs.length) return;
+  const urgent = newJobs.some(j => j.urgency === "emergency" || j.urgency === "urgent");
+  chime(urgent);
+  flashTitle();
+  if (notifyPerm === "granted") {
+    for (const j of newJobs) {
+      const name = j.customer_name || "Caller";
+      const body = [j.service_type, j.customer_phone, j.problem_description]
+        .filter(Boolean).join(" · ").slice(0, 120);
+      try {
+        const n = new Notification(`🛠️ New job: ${name}`, {
+          body: body || "A new job just came in.",
+          tag: "job-" + j.id,
+        });
+        n.onclick = () => { window.focus(); };
+      } catch (e) { /* Notification constructor can throw on some platforms */ }
+    }
+  }
+}
+
+/* Detect brand-new jobs vs. what we've already rendered. First poll silently
+   seeds the known set (no notification storm on open); after that, any job id
+   we haven't seen is a "new call" worth flagging. */
+function detectNewJobs(jobs) {
+  const fresh = jobs.filter(j => !knownJobIds.has(j.id));
+  if (firstLoadDone && fresh.length) notifyNewJobs(fresh);
+  fresh.forEach(j => knownJobIds.add(j.id));
+  firstLoadDone = true;
+}
+
+document.getElementById("mute-btn").onclick = async () => {
+  if (!muted) {
+    // turning alerts off
+    muted = true;
+  } else {
+    // turning alerts on — grab OS permission once
+    muted = false;
+    await ensureNotifyPermission();
+  }
+  localStorage.setItem("dash-muted", muted ? "1" : "0");
+  paintMuteBtn();
+};
+paintMuteBtn();
+
 async function load() {
   const health = await j(API + "/health");
   document.getElementById("refresh-stamp").textContent =
@@ -114,6 +213,7 @@ async function load() {
   // health doesn't expose DB; probe /api/jobs instead
   const jobsResp = await j(API + "/api/jobs?limit=50");
   const jobs = jobsResp.jobs || [];
+  detectNewJobs(jobs);
   document.getElementById("db-label").textContent =
     jobsResp.database ? "PostgreSQL connected" : "DB offline (keyword mode)";
   dot.className = "db" + (jobsResp.database ? "" : " off");
