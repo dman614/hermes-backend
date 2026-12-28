@@ -367,10 +367,20 @@ function quotePartsPanel(jobId) {
 function wireActions(card, job) {
   const el = card.querySelector(".actions");
   const btns = [];
+  // Parts picker disabled Dec 2026: search returns only the first 8 hits for
+  // any query (the limit=8 in the fetch) — so a search with 50+ real matches
+  // shows a useless fraction.  Also the inline panel loses all state if the
+  // mouse leaves the card.  Replaced with a one-click quote (no parts) until
+  // the search limit is raised and the panel is made sticky.
+  // When restoring, also fix `j(\`…/parts/search?q=…&limit=8\`)` in
+  // quotePartsPanel() — limit should be much higher or paginated.
   if (job.status === "incoming") {
-    btns.push(['Generate quote', async () => {
-      const panel = quotePartsPanel(job.id);
-      el.replaceChildren(panel);
+    btns.push(['Quick quote (no parts)', async () => {
+      const r = await j(`${API}/api/jobs/${job.id}/quotes`, { method: "POST" });
+      alert(r.success
+        ? `Quote ready: $${r.quote.breakdown.total_with_tax}`
+        : (r.error || "Quote failed"));
+      load();
     }]);
   }
   const hasQuote = job.quote_amount != null;
