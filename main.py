@@ -289,7 +289,8 @@ class LeadCaptureAgent:
             urg = assess_urgency(transcript)
         name = data.get("customer_name") or "Caller"
         addr = data.get("address") or "(ask caller to confirm)"
-        problem = data.get("problem_description") or transcript
+        problem = data.get("problem_description") or (
+            transcript[:200].rsplit(" ", 1)[0] + "…" if len(transcript) > 200 else transcript)
 
         save_lead_to_database({
             "service_type": svc,
@@ -320,6 +321,8 @@ class LeadCaptureAgent:
             "service_type": svc,
             "urgency": urg,
             "customer_phone": meta.from_phone,
+            "problem_description": (
+                transcript[:200].rsplit(" ", 1)[0] + "…" if len(transcript) > 200 else transcript),
         })
         return AgentResponse(
             next_question="Can you confirm your address?",

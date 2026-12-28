@@ -107,7 +107,7 @@ async def handle_twilio_stream(ws_twilio):
                     elif not text and isinstance(ar_ev, dict):
                         text = ar_ev.get("agent_response") or ""
                     if text:
-                        speaker = "Caller" if "user_transcript" in mtype else "Eric"
+                        speaker = "Caller" if "user_transcript" in mtype else "Bill"
                         transcript_parts.append(f"{speaker}: {text}")
                 elif mtype == "client_tool_call":
                     # ElevenLabs asks us to run a tool (none defined yet) - clear it.
