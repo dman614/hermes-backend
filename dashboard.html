@@ -133,24 +133,48 @@ async function ensureNotifyPermission() {
   return notifyPerm;
 }
 
+function bellStrike(freq, when, gain) {
+  // A real bell has inharmonic partials, not a pure sine — these ratios ring
+  // and beat against each other, which is what makes it cut through noise.
+  const partials = [
+    [0.5, 1.00],   // fundamental
+    [1.0, 0.60],   // octave
+    [2.0, 0.40],
+    [2.76, 0.28],  // minor-third-ish partial (bell signature)
+    [5.4, 0.16],
+  ];
+  partials.forEach(([mult, amp]) => {
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = "sine";
+    o.frequency.value = freq * mult;
+    const peak = gain * amp;
+    g.gain.setValueAtTime(0.0001, when);
+    g.gain.exponentialRampToValueAtTime(Math.max(peak, 0.0001), when + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, when + 1.6);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(when); o.stop(when + 1.7);
+  });
+}
+
 function chime(urgent) {
   try {
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
     if (audioCtx.state === "suspended") audioCtx.resume();
     const t0 = audioCtx.currentTime;
-    const notes = urgent ? [880, 1100] : [660, 880];
-    notes.forEach((freq, i) => {
-      const o = audioCtx.createOscillator();
-      const g = audioCtx.createGain();
-      o.type = "sine";
-      o.frequency.value = freq;
-      const start = t0 + (urgent ? 0 : i * 0.18);
-      g.gain.setValueAtTime(0.0001, start);
-      g.gain.exponentialRampToValueAtTime(0.25, start + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, start + 0.3);
-      o.connect(g); g.connect(audioCtx.destination);
-      o.start(start); o.stop(start + 0.35);
+    // loud, long-ringing bell. Urgent: three rapid strikes; routine: two.
+    const strikes = urgent ? [0, 0.35, 0.70] : [0, 0.45];
+    strikes.forEach((offset, i) => {
+      bellStrike(urgent ? 1180 : 880, t0 + offset, urgent ? 0.9 : 0.8);
     });
+    // Re-strike after ~3s so it persists past a single glance / keeps nudging.
+    setTimeout(() => {
+      try {
+        if (audioCtx && audioCtx.state !== "closed") {
+          bellStrike(urgent ? 1180 : 880, audioCtx.currentTime, 0.8);
+        }
+      } catch (e) {}
+    }, 3000);
   } catch (e) { /* audio unavailable — silently skip */ }
 }
 
