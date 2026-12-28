@@ -157,40 +157,55 @@ function bellStrike(freq, when, gain) {
   });
 }
 
-function chime(urgent) {
-  try {
-    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-    if (audioCtx.state === "suspended") audioCtx.resume();
-    const t0 = audioCtx.currentTime;
-    // loud, long-ringing bell. Urgent: three rapid strikes; routine: two.
-    const strikes = urgent ? [0, 0.35, 0.70] : [0, 0.45];
-    strikes.forEach((offset, i) => {
-      bellStrike(urgent ? 1180 : 880, t0 + offset, urgent ? 0.9 : 0.8);
-    });
-    // Re-strike after ~3s so it persists past a single glance / keeps nudging.
-    setTimeout(() => {
-      try {
-        if (audioCtx && audioCtx.state !== "closed") {
-          bellStrike(urgent ? 1180 : 880, audioCtx.currentTime, 0.8);
-        }
-      } catch (e) {}
-    }, 3000);
-  } catch (e) { /* audio unavailable — silently skip */ }
+let ringInterval = null;   // repeating-bell loop handle
+let titleInterval = null;  // title-flash loop handle
+
+/* Two bell strikes close together = one "ding-ding". */
+function ding(urgent) {
+  if (!audioCtx || audioCtx.state === "closed") return;
+  if (audioCtx.state === "suspended") audioCtx.resume();
+  const t0 = audioCtx.currentTime;
+  bellStrike(urgent ? 1180 : 880, t0, 0.8);
+  bellStrike(urgent ? 1180 : 880, t0 + 0.45, urgent ? 0.9 : 0.8);
 }
 
-function flashTitle() {
+/* Keep the tab title flashing while unacknowledged. */
+function startTitleFlash(urgent) {
+  stopTitleFlash();
   let on = false;
-  const iv = setInterval(() => {
-    document.title = (on = !on) ? "🔔 New job — " + titleBase : titleBase;
+  const label = urgent ? "🔔 URGENT job — " : "🔔 New job — ";
+  titleInterval = setInterval(() => {
+    document.title = (on = !on) ? label + titleBase : titleBase;
   }, 700);
-  setTimeout(() => { clearInterval(iv); document.title = titleBase; }, 12000);
+  document.title = label + titleBase;
+}
+
+function stopTitleFlash() {
+  if (titleInterval) { clearInterval(titleInterval); titleInterval = null; }
+  document.title = titleBase;
+}
+
+/* Start the repeating alert: ding-ding now, then every 4s until acknowledged. */
+function startRinging(urgent) {
+  stopRinging();
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+  } catch (e) { return; }
+  startTitleFlash(urgent);
+  ding(urgent);                                            // first ding-ding immediately
+  ringInterval = setInterval(() => ding(urgent), 4000);    // repeat every 4s
+}
+
+/* Acknowledged: stop the bell loop and the title flash. */
+function stopRinging() {
+  if (ringInterval) { clearInterval(ringInterval); ringInterval = null; }
+  stopTitleFlash();
 }
 
 function notifyNewJobs(newJobs) {
   if (muted || !newJobs.length) return;
   const urgent = newJobs.some(j => j.urgency === "emergency" || j.urgency === "urgent");
-  chime(urgent);
-  flashTitle();
+  startRinging(urgent);
   if (notifyPerm === "granted") {
     for (const j of newJobs) {
       const name = j.customer_name || "Caller";
@@ -201,7 +216,7 @@ function notifyNewJobs(newJobs) {
           body: body || "A new job just came in.",
           tag: "job-" + j.id,
         });
-        n.onclick = () => { window.focus(); };
+        n.onclick = () => { window.focus(); stopRinging(); };
       } catch (e) { /* Notification constructor can throw on some platforms */ }
     }
   }
@@ -231,19 +246,25 @@ document.getElementById("mute-btn").onclick = async () => {
 };
 paintMuteBtn();
 
-/* Test alert: fires the real chime (and a toast if permitted) regardless of
-   mute, so the owner can confirm sound + permission without waiting for a
-   live call. The button click is itself the user gesture that unlocks audio. */
+/* Test alert: fires the real repeating alert (and a toast if permitted)
+   regardless of mute, so the owner can confirm sound + acknowledge flow
+   without waiting for a live call. The button click is itself the user
+   gesture that unlocks audio. Click anywhere on the page to acknowledge. */
 document.getElementById("test-alert-btn").onclick = async () => {
-  chime(false);                          // normal-pitch chime
+  startRinging(false);                    // normal-pitch bell, repeating
   const perm = await ensureNotifyPermission();
   if (perm === "granted") {
     try {
       new Notification("🔊 Test alert", { body: "This is how a new job will sound." });
     } catch (e) {}
   }
-  flashTitle();
 };
+
+/* Acknowledging: any click/pointer on the page stops the repeating bell and
+   restores the title. This is the "until I acknowledge it" gesture. */
+["pointerdown", "keydown"].forEach(evt =>
+  document.addEventListener(evt, () => stopRinging())
+);
 
 async function load() {
   const health = await j(API + "/health");
