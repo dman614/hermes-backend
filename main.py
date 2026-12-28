@@ -29,7 +29,7 @@ from billing_agent import generate_invoice, record_payment, run_followups, find_
 from invoice_view import render_invoice_html
 from voice_bridge import register_end_callback, handle_twilio_stream
 from eleven_sync import sync_new_conversations
-from sms import send_sms, send_appointment_reminder
+from sms import send_sms, send_appointment_reminder, send_technician_job_card
 import auth as auth
 
 load_dotenv()
@@ -1156,8 +1156,25 @@ async def reassign_job(request: Request, job_id: int, technician_id: int):
     if appts:
         db.update_appointment(appts[0]["id"], technician_id=technician_id)
     db.update_job(job_id, {"technician_id": technician_id})
+
+    # Notify the newly-assigned tech (the whole point of reassigning is that
+    # the tech finds out). The schedule path already sends a job card; this
+    # path was silently skipping it.
+    job = db.get_job(job_id) or {}
+    when_str = ""
+    if appts:
+        try:
+            when_str = appts[0]["scheduled_at"].strftime("%a %b %-d at %-I:%M %p")
+        except Exception:
+            when_str = str(appts[0].get("scheduled_at", ""))
+    sms_tech = send_technician_job_card(
+        tech.get("phone"), tech["name"], job.get("job_ref"),
+        job.get("service_type") or "unknown",
+        job.get("customer_address") or "(address on file)",
+        when_str or "(date not set)")
     return {"success": True, "job_id": job_id,
-            "technician": {"id": tech["id"], "name": tech["name"]}}
+            "technician": {"id": tech["id"], "name": tech["name"]},
+            "technician_sms": sms_tech}
 
 @app.post("/api/technicians/{tech_id}/active")
 async def set_tech_active(request: Request, tech_id: int, active: str = "true"):

@@ -546,6 +546,7 @@ async function techPanel() {
       <div style="font-size:12px;color:var(--muted);margin-bottom:4px">Add a technician</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap">
         <input id="tp-name" placeholder="Name" style="flex:1;min-width:120px;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text)">
+        <input id="tp-phone" placeholder="Mobile (+1...)" style="flex:1.1;min-width:150px;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text)">
         <input id="tp-spec" placeholder="Specialties (plumbing,hvac)" style="flex:1.4;min-width:160px;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text)">
         <button id="tp-add">Add</button>
       </div>
@@ -554,8 +555,9 @@ async function techPanel() {
   panel.querySelector("#tp-add").onclick = async () => {
     const name = panel.querySelector("#tp-name").value.trim();
     if (!name) { alert("Name required."); return; }
+    const phone = panel.querySelector("#tp-phone").value.trim();
     const spec = panel.querySelector("#tp-spec").value.trim();
-    const r = await j(API + `/api/technicians?name=${encodeURIComponent(name)}&specialties=${encodeURIComponent(spec)}`, { method: "POST" });
+    const r = await j(API + `/api/technicians?name=${encodeURIComponent(name)}&phone=${encodeURIComponent(phone)}&specialties=${encodeURIComponent(spec)}`, { method: "POST" });
     alert(r.success ? "Added." : r.error || "Failed");
     panel.remove(); techPanel();
   };
