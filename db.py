@@ -118,6 +118,13 @@ CREATE TABLE IF NOT EXISTS invoices (
 ALTER TABLE invoices ADD COLUMN IF NOT EXISTS view_token TEXT NOT NULL DEFAULT '';
 ALTER TABLE invoices ADD COLUMN IF NOT EXISTS breakdown JSONB NOT NULL DEFAULT '{}';
 
+-- Tombstone for conversations the owner deleted, so the ElevenLabs sync never
+-- re-imports them (job_ref survives the jobs row itself).
+CREATE TABLE IF NOT EXISTS deleted_refs (
+    job_ref    TEXT PRIMARY KEY,
+    deleted_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS parts (
     id           SERIAL PRIMARY KEY,
     part_number  TEXT NOT NULL,
@@ -641,15 +648,36 @@ class Database:
 
     def delete_jobs(self, ids: list) -> int:
         """Delete jobs by id. Children that lack ON DELETE CASCADE
-        (time_entries, receipts) are removed first, then the job."""
+        (time_entries, receipts) are removed first, then the job. Tombstones
+        the deleted job_ref so the ElevenLabs sync won't re-import them."""
         if not ids:
             return 0
         with self.connect() as conn:
+            # remember the refs we're about to remove (ElevenLabs re-import guard)
+            rows = conn.execute(
+                "SELECT job_ref FROM jobs WHERE id = ANY(%s::int[])", (ids,)
+            ).fetchall()
+            tombstones = [r["job_ref"] for r in rows if (r["job_ref"] or "")
+                          .startswith(("conv_", "CA", "JOB-"))]
+            for ref in tombstones:
+                conn.execute(
+                    "INSERT INTO deleted_refs (job_ref) VALUES (%s) "
+                    "ON CONFLICT (job_ref) DO NOTHING", (ref,))
             # these two tables reference jobs WITHOUT cascade — clear them first
             conn.execute("DELETE FROM time_entries WHERE job_id = ANY(%s::int[])", (ids,))
             conn.execute("DELETE FROM receipts WHERE job_id = ANY(%s::int[])", (ids,))
             cur = conn.execute("DELETE FROM jobs WHERE id = ANY(%s::int[])", (ids,))
             return cur.rowcount
+
+    def is_deleted_ref(self, job_ref: str) -> bool:
+        """True if this job_ref was previously deleted (sync should skip it)."""
+        if not job_ref:
+            return False
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT 1 FROM deleted_refs WHERE job_ref = %s", (job_ref,)
+            ).fetchone()
+        return row is not None
     # Parts catalog (pricing data imported from manufacturers)
     # ------------------------------------------------------------------
     def upsert_part(self, part: dict) -> dict:

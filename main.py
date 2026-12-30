@@ -200,6 +200,27 @@ def save_lead_to_database(job_details: dict) -> dict:
             "status": job.get("status", "saved"),
             "timestamp": datetime.now().isoformat()}
 
+def _summary(transcript: str, service_type: str) -> str:
+    """Short plain-language summary for the dashboard — never the raw transcript.
+
+    Prefers the caller's most descriptive utterance (often the first answer is
+    a one-word reply to the greeting); caps it so a long conversation can't
+    spill into the job card."""
+    lines = [l.strip() for l in (transcript or "").splitlines() if l.strip()]
+    candidates = []
+    for l in lines:
+        low = l.lower()
+        if low.startswith(("eric:", "bill:", "agent:", "assis")):
+            continue
+        text = l.split(":", 1)[1].strip() if ":" in l else l
+        if text:
+            candidates.append(text)
+    caller_text = max(candidates, key=lambda t: len(t.split())) if candidates else ""
+    caller_text = caller_text[:180].rsplit(" ", 1)[0]
+    label = (service_type or "service").strip(" .").lower()
+    return f"{label} — {caller_text}" if caller_text else (label or "service request")
+
+
 # ---------------------------------------------------------------------------
 # Lead Capture Agent
 # ---------------------------------------------------------------------------
@@ -258,7 +279,7 @@ class LeadCaptureAgent:
 
         if ANTHROPIC_API_KEY:
             resp = self.client.messages.create(
-                model="claude-sonnet-4-5",
+                model="claude-sonnet-5-5",
                 max_tokens=300,
                 temperature=0,
                 system=system_prompt,
@@ -289,22 +310,13 @@ class LeadCaptureAgent:
             urg = assess_urgency(transcript)
         name = data.get("customer_name") or "Caller"
         addr = data.get("address") or "(ask caller to confirm)"
-        problem = data.get("problem_description") or (
-            transcript[:200].rsplit(" ", 1)[0] + "…" if len(transcript) > 200 else transcript)
+        problem = (data.get("problem_description") or "").strip() or _summary(transcript, svc)
 
-        save_lead_to_database({
-            "service_type": svc,
-            "urgency": urg,
-            "customer_phone": meta.from_phone,
-            "customer_name": name,
-            "address": addr,
-            "problem_description": problem,
-        })
         return AgentResponse(
             next_question="Can you confirm your address?",
             job_details=JobDetail(
                 service_type=svc,
-                problem_description=problem,
+                problem_description=problem[:240],
                 urgency=urg,
                 address=addr,
                 customer_name=name,
@@ -317,18 +329,11 @@ class LeadCaptureAgent:
     def _keyword_extract(self, transcript: str, meta: CallMetadata) -> AgentResponse:
         svc = classify_service_type(transcript)
         urg = assess_urgency(transcript)
-        save_lead_to_database({
-            "service_type": svc,
-            "urgency": urg,
-            "customer_phone": meta.from_phone,
-            "problem_description": (
-                transcript[:200].rsplit(" ", 1)[0] + "…" if len(transcript) > 200 else transcript),
-        })
         return AgentResponse(
             next_question="Can you confirm your address?",
             job_details=JobDetail(
                 service_type=svc,
-                problem_description=transcript,
+                problem_description=_summary(transcript, svc)[:240],
                 urgency=urg,
                 address="(ask caller to confirm)",
                 customer_name="Caller",
@@ -387,6 +392,20 @@ def conversation_to_lead(result: dict):
             timestamp=datetime.now().isoformat(),
         )
         resp = lead_agent.process_transcript(transcript, meta)
+        # persist explicitly (process_transcript is now a pure extractor).
+        conv_id = result.get("conversation_id") or ""
+        if conv_id:
+            db.create_job({
+                "job_ref": f"conv_{conv_id}",
+                "customer_name": resp.job_details.customer_name,
+                "customer_phone": meta.from_phone,
+                "customer_address": resp.job_details.address,
+                "service_type": resp.job_details.service_type,
+                "urgency": resp.job_details.urgency,
+                "problem_description": resp.job_details.problem_description,
+                "status": "incoming",
+                "source": "elevenlabs_voice",
+            })
         log.info("Live call lead: service=%s urgency=%s conf=%.2f",
                  resp.job_details.service_type, resp.job_details.urgency, resp.confidence)
     except Exception as exc:
@@ -558,6 +577,22 @@ async def handle_recording(request: Request):
             timestamp=datetime.now().isoformat(),
         )
         result = lead_agent.process_transcript(transcript, meta)
+
+        # persist explicitly (process_transcript is a pure extractor).
+        if call_sid:
+            ref = f"CA{call_sid}"
+            if not db.is_deleted_ref(ref):
+                db.create_job({
+                    "job_ref": ref,
+                    "customer_name": result.job_details.customer_name,
+                    "customer_phone": from_phone,
+                    "customer_address": result.job_details.address,
+                    "service_type": result.job_details.service_type,
+                    "urgency": result.job_details.urgency,
+                    "problem_description": result.job_details.problem_description,
+                    "status": "incoming",
+                    "source": "phone",
+                })
 
         log.info("Extracted: service=%s  urgency=%s  confidence=%.2f",
                  result.job_details.service_type,

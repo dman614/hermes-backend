@@ -82,10 +82,13 @@ def sync_new_conversations() -> dict:
         if status not in ("done", "completed"):
             continue
 
-        # dedupe: already imported?
+        # dedupe: already imported? or previously deleted by the owner?
         job_ref = conv_id if conv_id.startswith("conv_") else f"conv_{conv_id}"
         existing = db.list_jobs(limit=500)
         if any(j.get("job_ref") == job_ref for j in existing):
+            skipped += 1
+            continue
+        if db.is_deleted_ref(job_ref):
             skipped += 1
             continue
 
