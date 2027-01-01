@@ -5,11 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Owner — Full Circle</title>
 <style>
-:root{--bg:#0e1116;--card:#171c24;--line:#2a313c;--text:#e8ecf2;--muted:#8b95a5;
---accent:#c97b4a;--accent2:#3aa0a0;--ok:#43a047;--warn:#e5a13a;--bad:#e05d5d}
+:root{--accent:#7d4e1f;--accent-hover:#6b4218;--accent-soft:#f0e3cd;
+--bg:#e3d2b0;--card:#ffffff;--line:#d8c8a4;--line-strong:#bda982;
+--text:#211a0f;--muted:#5a4b36;
+--ok:#14754a;--ok-soft:#e6f4ec;--warn:#8f4b06;--warn-soft:#fdeeda;--bad:#c0392b;--bad-soft:#fbe9e6}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:15px;max-width:480px;margin:0 auto;padding:12px 12px 96px}
-h1{font-size:19px;margin:4px 0 2px}h2{font-size:16px;margin:14px 0 8px;color:var(--accent2)}
+h1{font-size:19px;margin:4px 0 2px}h2{font-size:16px;margin:14px 0 8px;color:var(--accent)}
 .muted{color:var(--muted);font-size:13px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
 button{background:var(--accent);border:none;color:#fff;border-radius:8px;padding:10px 14px;font-size:14px;font-weight:600;cursor:pointer}
@@ -19,7 +21,7 @@ input,select{width:100%;padding:11px 12px;border:1px solid var(--line);border-ra
 .row{display:flex;gap:8px;align-items:center}
 .row>*{flex:1}
 .pill{display:inline-block;padding:3px 9px;border-radius:99px;font-size:12px;font-weight:600}
-.p-ok{background:#1d3320;color:var(--ok)}.p-warn{background:#332a17;color:var(--warn)}.p-bad{background:#3a1d1d;color:var(--bad)}.p-mut{background:#232a34;color:var(--muted)}
+.p-ok{background:#e6f4ec;color:var(--ok)}.p-warn{background:#fdeeda;color:var(--warn)}.p-bad{background:#fbe9e6;color:var(--bad)}.p-mut{background:#f0e3cd;color:var(--muted)}
 .jobline{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--line)}
 .jobline:last-child{border-bottom:none}
 .jobline .jmain{flex:1;min-width:0}
@@ -27,21 +29,21 @@ input,select{width:100%;padding:11px 12px;border:1px solid var(--line);border-ra
 .jobline .jsub{font-size:12px;color:var(--muted)}
 .tabs{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:480px;display:flex;background:var(--card);border-top:1px solid var(--line);z-index:9}
 .tabs button{flex:1;background:transparent;color:var(--muted);border-radius:0;padding:13px 4px;font-size:12px;font-weight:500}
-.tabs button.on{color:var(--accent2);border-top:2px solid var(--accent2)}
+.tabs button.on{color:var(--accent);border-top:2px solid var(--accent)}
 .section{display:none}.section.on{display:block}
 .stat-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
 .stat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;text-align:center}
-.stat .n{font-size:20px;font-weight:700;color:var(--accent2)}
+.stat .n{font-size:20px;font-weight:700;color:var(--accent)}
 .stat .l{font-size:11px;color:var(--muted)}
 .bigbtn{display:block;width:100%;padding:15px;font-size:16px;margin-bottom:8px}
-.parts-panel{border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px;background:rgba(0,0,0,.15)}
+.parts-panel{border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px;background:var(--accent-soft)}
 .pp-search{display:flex;gap:6px;margin-bottom:8px}
 .pp-search input{flex:1;margin-bottom:0;padding:9px 10px;font-size:13px}
 .pp-search button{padding:9px 12px}
 .pp-hit,.pp-line{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:13px}
 .pp-line:last-child,.pp-hit:last-child{border-bottom:none}
 .pp-right{white-space:nowrap}
-.pp-right button{background:var(--accent2);padding:4px 10px;font-size:12px;border-radius:6px;margin-left:4px}
+.pp-right button{background:var(--accent);padding:4px 10px;font-size:12px;border-radius:6px;margin-left:4px}
 .pp-rm{background:transparent!important;color:var(--bad)!important;padding:2px 6px!important}
 .pp-note{font-size:12px;color:var(--muted);padding:6px 0}
 .pp-total{font-weight:700;padding-top:8px;font-size:13px}

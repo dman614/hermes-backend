@@ -6,9 +6,11 @@
 <title>The Wheel — Owner's View (editable mind map)</title>
 <style>
   :root {
-    --bg: #171310; --card: #221b15; --line: #3a2f26;
-    --gold: #e6b45a; --gold-dim: #f0d9a8; --green: #7fb069; --green-dim: #bcd7ac;
-    --copper: #c97b4a; --text: #e8e0d4; --muted: #9a8d7c;
+    --accent: #7d4e1f; --accent-hover: #6b4218; --accent-soft: #f0e3cd;
+    --bg: #e3d2b0; --card: #ffffff; --line: #d8c8a4; --line-strong: #bda982;
+    --text: #211a0f; --muted: #5a4b36;
+    --ok: #14754a; --ok-soft: #e6f4ec; --warn: #8f4b06; --warn-soft: #fdeeda; --bad: #c0392b; --bad-soft: #fbe9e6;
+    --green-dim: #14754a; --gold-dim: #8f4b06; /* legacy names for inline legend styles */
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; }
@@ -21,34 +23,34 @@
   /* ---------- top bar ---------- */
   #bar {
     display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-    padding: 10px 16px; background: #1d1712; border-bottom: 1px solid var(--line);
+    padding: 10px 16px; background: var(--card); border-bottom: 1px solid var(--line);
     position: relative; z-index: 5;
   }
-  #bar h1 { font-size: 15px; font-weight: 700; letter-spacing: .3px; color: var(--gold-dim); }
+  #bar h1 { font-size: 15px; font-weight: 700; letter-spacing: .3px; color: var(--accent); }
   #bar .sub { font-size: 12px; color: var(--muted); }
   #bar .spacer { flex: 1; }
   .btn {
-    padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px;
-    background: #2a211a; color: var(--text); font-size: 12px; cursor: pointer;
+    padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: 6px;
+    background: var(--card); color: var(--text); font-size: 12px; cursor: pointer;
     transition: background .15s;
   }
-  .btn:hover { background: #3a2f26; }
-  .btn.primary { background: var(--copper); border-color: var(--copper); color: #fff; font-weight: 600; }
-  .btn.primary:hover { background: #d98a55; }
-  #saved { font-size: 11px; color: var(--green-dim); opacity: 0; transition: opacity .4s; }
+  .btn:hover { background: var(--accent-soft); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .btn.primary:hover { background: var(--accent-hover); }
+  #saved { font-size: 11px; color: var(--ok); opacity: 0; transition: opacity .4s; }
   #saved.show { opacity: 1; }
 
   /* ---------- legend ---------- */
   #legend {
     display: flex; gap: 18px; align-items: center;
-    padding: 6px 16px; background: #1a1510; border-bottom: 1px solid var(--line);
+    padding: 6px 16px; background: var(--accent-soft); border-bottom: 1px solid var(--line);
     font-size: 12px; color: var(--muted); position: relative; z-index: 5;
   }
   #legend .lg { display: flex; align-items: center; gap: 6px; }
   .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
-  .dot.you { background: var(--green); }
-  .dot.auto { background: var(--gold); }
-  .dot.center { background: var(--copper); }
+  .dot.you { background: var(--ok); }
+  .dot.auto { background: var(--warn); }
+  .dot.center { background: var(--accent); }
   #legend .hint { margin-left: auto; color: var(--muted); font-size: 11px; }
 
   /* ---------- canvas ---------- */
@@ -58,7 +60,7 @@
   }
   #canvas.dragging { cursor: grabbing; }
   #svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-  #svg line { stroke: #4a3d30; stroke-width: 2; }
+  #svg line { stroke: var(--muted); stroke-width: 2; }
 
   /* ---------- nodes ---------- */
   .node {
@@ -66,50 +68,50 @@
     padding: 8px 14px; border-radius: 10px; border: 1px solid var(--line);
     background: var(--card); color: var(--text); font-size: 13px;
     min-width: 40px; text-align: center; cursor: grab; user-select: none;
-    box-shadow: 0 2px 8px rgba(0,0,0,.35); z-index: 2;
+    box-shadow: 0 2px 8px rgba(84,66,40,.25); z-index: 2;
     transition: box-shadow .15s, border-color .15s;
   }
-  .node:hover { border-color: var(--copper); box-shadow: 0 4px 14px rgba(0,0,0,.5); }
-  .node.selected { border-color: var(--copper); box-shadow: 0 0 0 2px rgba(201,123,74,.35); }
+  .node:hover { border-color: var(--accent); box-shadow: 0 4px 14px rgba(84,66,40,.35); }
+  .node.selected { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(125,78,31,.35); }
   .node.center {
-    background: linear-gradient(135deg, #2a211a, #3a2a1c);
-    border: 2px solid var(--copper); font-size: 15px; font-weight: 700;
-    color: #f5e6d2; padding: 16px 28px; border-radius: 14px;
+    background: linear-gradient(135deg, var(--accent-soft), #ffffff);
+    border: 2px solid var(--accent); font-size: 15px; font-weight: 700;
+    color: var(--text); padding: 16px 28px; border-radius: 14px;
     white-space: nowrap;
   }
-  .node.branch { border-color: rgba(230,180,90,.45); font-weight: 600; }
+  .node.branch { border-color: rgba(125,78,31,.45); font-weight: 600; }
   .node.child { font-size: 12px; padding: 6px 10px; }
   .node .tag {
     display: inline-block; font-size: 9px; font-weight: 700; letter-spacing: .8px;
     padding: 1px 6px; border-radius: 8px; margin-right: 6px; vertical-align: 1px;
   }
-  .tag.you { background: rgba(127,176,105,.18); color: var(--green-dim); border: 1px solid rgba(127,176,105,.5); }
-  .tag.auto { background: rgba(230,180,90,.15); color: var(--gold-dim); border: 1px solid rgba(230,180,90,.45); }
+  .tag.you { background: var(--ok-soft); color: var(--ok); border: 1px solid rgba(20,117,74,.45); }
+  .tag.auto { background: var(--warn-soft); color: var(--warn); border: 1px solid rgba(143,75,6,.4); }
   .node .txt { outline: none; min-width: 8px; display: inline-block; }
-  .node .txt:focus { border-bottom: 1px dashed var(--copper); }
+  .node .txt:focus { border-bottom: 1px dashed var(--accent); }
   .node .xbtn, .node .abtn {
     position: absolute; width: 18px; height: 18px; border-radius: 50%;
-    border: 1px solid var(--line); background: #2a211a; color: var(--muted);
+    border: 1px solid var(--line-strong); background: var(--card); color: var(--muted);
     font-size: 11px; line-height: 16px; text-align: center; cursor: pointer;
     display: none; z-index: 6;
   }
   .node:hover .xbtn, .node:hover .abtn { display: block; }
   .node .xbtn { top: -8px; right: -8px; }
-  .node .xbtn:hover { background: #7a2e2e; color: #fff; border-color: #a33; }
+  .node .xbtn:hover { background: var(--bad); color: #fff; border-color: var(--bad); }
   .node .abtn { bottom: -8px; right: -8px; }
-  .node .abtn:hover { background: var(--copper); color: #fff; border-color: var(--copper); }
+  .node .abtn:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
   .node.center .xbtn, .node.center .abtn { display: none; }
 
   /* ---------- help popover ---------- */
   #help {
     position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
-    background: #221b15; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--card); border: 1px solid var(--line-strong); border-radius: 10px;
     padding: 10px 16px; font-size: 12px; color: var(--muted); z-index: 20;
-    box-shadow: 0 6px 20px rgba(0,0,0,.5); max-width: 90vw; text-align: center;
+    box-shadow: 0 6px 20px rgba(84,66,40,.35); max-width: 90vw; text-align: center;
   }
-  #help b { color: var(--gold-dim); }
+  #help b { color: var(--accent); }
   #help .close { position: absolute; top: 4px; right: 8px; cursor: pointer; color: var(--muted); font-size: 14px; }
-  #help .close:hover { color: #fff; }
+  #help .close:hover { color: var(--text); }
 </style>
 </head>
 <body>

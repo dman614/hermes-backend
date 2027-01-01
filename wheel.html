@@ -6,12 +6,12 @@
 <title>Full Circle — From Call to Cash, in One Loop</title>
 <style>
   :root {
-    --bg: #141210; --card: #1c1917; --line: #332e2a;
-    --text: #f3efe6; --muted: #a39a89;
-    --copper: #d18a4a; --copper-dim: #b2672f;
-    --gold: #e6b45a;    /* money in */
-    --leaf: #7fb069;    /* money out (bills) */
-    --ring: #3a342c;
+    --accent: #7d4e1f; --accent-hover: #6b4218; --accent-soft: #f0e3cd;
+    --bg: #e3d2b0; --card: #ffffff; --line: #d8c8a4; --line-strong: #bda982;
+    --text: #211a0f; --muted: #5a4b36;
+    --ok: #14754a; --ok-soft: #e6f4ec; --warn: #8f4b06; --warn-soft: #fdeeda;
+    --bad: #c0392b; --bad-soft: #fbe9e6;
+    --gold: #e6b45a;    /* money in (semantic wheel color) */
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -23,8 +23,8 @@
   header { text-align: center; margin-bottom: 8px; }
   header .eyebrow {
     display: inline-block; font-size: 11px; letter-spacing: 2.5px;
-    text-transform: uppercase; color: var(--copper);
-    border: 1px solid rgba(209,138,74,.45); border-radius: 999px;
+    text-transform: uppercase; color: var(--accent);
+    border: 1px solid rgba(125,78,31,.45); border-radius: 999px;
     padding: 5px 14px; margin-bottom: 16px;
   }
   header h1 {
@@ -47,33 +47,33 @@
   .legend span { display: inline-flex; align-items: center; gap: 8px; }
   .legend .dot { width: 11px; height: 11px; border-radius: 50%; }
   .dot.gold { background: var(--gold); }
-  .dot.leaf { background: var(--leaf); }
-  .dot.copper { background: var(--copper); }
+  .dot.leaf { background: var(--ok); }
+  .dot.copper { background: var(--accent); }
 
   .note {
     margin-top: 22px; text-align: center; color: var(--muted); font-size: 14px;
     max-width: 72ch; margin-inline: auto; line-height: 1.7;
   }
-  .note b { color: var(--copper); }
+  .note b { color: var(--accent); }
 
   /* ---------- detail dialog ---------- */
   .dback {
     position: fixed; inset: 0; z-index: 90;
-    background: rgba(10, 9, 8, .55); backdrop-filter: blur(2px);
+    background: rgba(84,66,40,.55); backdrop-filter: blur(2px);
     display: none; align-items: center; justify-content: center; padding: 20px;
   }
   .dback.open { display: flex; }
   .dialog {
-    width: min(560px, 94vw); background: #1e1b18; border: 1px solid #3a342c;
+    width: min(560px, 94vw); background: var(--card); border: 1px solid var(--line-strong);
     border-radius: 18px; padding: 26px 26px 22px; position: relative;
-    box-shadow: 0 24px 70px rgba(0,0,0,.55);
+    box-shadow: 0 24px 70px rgba(84,66,40,.35);
     animation: pop .18s ease-out;
   }
   @keyframes pop { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
   .dialog .badge {
     display: inline-flex; align-items: center; gap: 10px;
     font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase;
-    color: var(--copper); border: 1px solid rgba(209,138,74,.4);
+    color: var(--accent); border: 1px solid rgba(125,78,31,.4);
     border-radius: 999px; padding: 5px 12px; margin-bottom: 14px;
   }
   .dialog h3 {
@@ -83,30 +83,30 @@
   .dialog .what { color: var(--text); font-size: 14.5px; line-height: 1.7; }
   .dialog .why {
     margin-top: 14px; padding: 13px 15px; border-radius: 12px;
-    background: rgba(209,138,74,.08); border-left: 3px solid var(--copper);
-    font-size: 13.5px; line-height: 1.6; color: #e2d7c4;
+    background: var(--accent-soft); border-left: 3px solid var(--accent);
+    font-size: 13.5px; line-height: 1.6; color: var(--text);
   }
-  .dialog .why b { color: var(--copper); display: block; margin-bottom: 3px; font-size: 12px;
+  .dialog .why b { color: var(--accent); display: block; margin-bottom: 3px; font-size: 12px;
     letter-spacing: 1.5px; text-transform: uppercase; }
   .dialog .close {
     position: absolute; top: 14px; right: 14px; width: 32px; height: 32px;
-    border: 1px solid #3a342c; background: transparent; color: var(--muted);
+    border: 1px solid var(--line-strong); background: transparent; color: var(--muted);
     border-radius: 9px; font-size: 15px; cursor: pointer; line-height: 1;
   }
-  .dialog .close:hover { color: var(--text); border-color: #6a6154; }
+  .dialog .close:hover { color: var(--text); border-color: var(--accent); }
   .dialog .next-hint {
-    margin-top: 16px; text-align: center; font-size: 12px; color: #6a6154;
+    margin-top: 16px; text-align: center; font-size: 12px; color: var(--muted);
   }
   .dialog .next-hint kbd {
-    background: #2a251f; border: 1px solid #3a342c; border-radius: 5px;
+    background: var(--accent-soft); border: 1px solid var(--line); border-radius: 5px;
     padding: 1px 7px; font-size: 11px;
   }
   /* station hover affordance */
   svg .station-group { cursor: pointer; }
-  svg .station-group:hover .node-hit { stroke: #f3efe6; stroke-width: 2.2; }
-  svg .station-group:hover .node-label { fill: #fff; }
+  svg .station-group:hover .node-hit { stroke: #7d4e1f; stroke-width: 2.2; }
+  svg .station-group:hover .node-label { fill: #211a0f; }
   .hint {
-    margin-top: 10px; text-align: center; font-size: 12.5px; color: #7d7463;
+    margin-top: 10px; text-align: center; font-size: 12.5px; color: var(--muted);
   }
 
 </style>
@@ -162,11 +162,11 @@ defs.innerHTML = `
     <path d="M 0 0 L 10 5 L 0 10 z" fill="#e6b45a"/>
   </marker>
   <marker id="arrowL" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-    <path d="M 0 0 L 10 5 L 0 10 z" fill="#7fb069"/>
+    <path d="M 0 0 L 10 5 L 0 10 z" fill="#14754a"/>
   </marker>
   <radialGradient id="hubGrad" cx="50%" cy="45%" r="65%">
-    <stop offset="0%" stop-color="#2a211a"/>
-    <stop offset="100%" stop-color="#171310"/>
+    <stop offset="0%" stop-color="#f3e7cb"/>
+    <stop offset="100%" stop-color="#e1cda2"/>
   </radialGradient>
   <filter id="soft" x="-40%" y="-40%" width="180%" height="180%">
     <feGaussianBlur stdDeviation="6" result="b"/>
@@ -179,7 +179,7 @@ svg.appendChild(defs);
 const ticRing = document.createElementNS(SVG_NS, "circle");
 ticRing.setAttribute("cx", CX); ticRing.setAttribute("cy", CY);
 ticRing.setAttribute("r", R + 8); ticRing.setAttribute("fill", "none");
-ticRing.setAttribute("stroke", "#2a251f"); ticRing.setAttribute("stroke-width", "1");
+ticRing.setAttribute("stroke", "#d8c8a4"); ticRing.setAttribute("stroke-width", "1");
 svg.appendChild(ticRing);
 
 /* ---------- the 12 stations ---------- */
@@ -237,8 +237,8 @@ const STEPS = [
 /* money-out station is 12; money-in everything else — color nodes */
 function nodeColor(mode) {
   return mode === "out"
-    ? { fill: "rgba(127,176,105,.08)", stroke: "#7fb069", text: "#bcd7ac", arrow: "arrowL" }
-    : { fill: "rgba(230,180,90,.07)", stroke: "#e6b45a", text: "#f0d9a8", arrow: "arrowG" };
+    ? { fill: "#e6f4ec", stroke: "#14754a", text: "#14754a", arrow: "arrowL" }
+    : { fill: "#f6ebcf", stroke: "#e6b45a", text: "#8a6a1f", arrow: "arrowG" };
 }
 
 /* draw arrows around the wheel (station i -> i+1) */
@@ -250,28 +250,28 @@ for (let i = 0; i < STEPS.length; i++) {
   const x2 = CX + r2 * Math.cos(b), y2 = CY + r2 * Math.sin(b);
   // arc between consecutive nodes (30° apart)
   const sweep = 1;
-  const col = STEPS[i].m === "out" ? "#7fb069" : "#e6b45a";
+  const col = STEPS[i].m === "out" ? "#14754a" : "#e6b45a";
   const path = document.createElementNS(SVG_NS, "path");
   path.setAttribute("d", `M ${x1.toFixed(1)} ${y1.toFixed(1)} A ${r1} ${r1} 0 0 ${sweep} ${x2.toFixed(1)} ${y2.toFixed(1)}`);
   path.setAttribute("fill", "none");
   path.setAttribute("stroke", col);
   path.setAttribute("stroke-width", "1.6");
   path.setAttribute("stroke-opacity", ".55");
-  path.setAttribute("marker-end", `url(#${col === "#7fb069" ? "arrowL" : "arrowG"})`);
+  path.setAttribute("marker-end", `url(#${col === "#14754a" ? "arrowL" : "arrowG"})`);
   svg.appendChild(path);
 }
 
 /* ---------- center hub ---------- */
 const hub = document.createElementNS(SVG_NS, "g");
 hub.innerHTML = `
-  <circle cx="${CX}" cy="${CY}" r="150" fill="url(#hubGrad)" stroke="#3a342c" stroke-width="1.5"/>
-  <circle cx="${CX}" cy="${CY}" r="150" fill="none" stroke="#d18a4a" stroke-width="1" stroke-opacity=".35" stroke-dasharray="3 6"/>
+  <circle cx="${CX}" cy="${CY}" r="150" fill="url(#hubGrad)" stroke="#bda982" stroke-width="1.5"/>
+  <circle cx="${CX}" cy="${CY}" r="150" fill="none" stroke="#7d4e1f" stroke-width="1" stroke-opacity=".35" stroke-dasharray="3 6"/>
   <text x="${CX}" y="${CY - 58}" text-anchor="middle" font-size="30">◉</text>
-  <text x="${CX}" y="${CY - 20}" text-anchor="middle" font-family="Georgia, serif" font-size="26" fill="#f3efe6" font-weight="600">Full Circle</text>
-  <text x="${CX}" y="${CY + 12}" text-anchor="middle" font-size="12.5" fill="#d18a4a">EVERY CALL → EVERY DOLLAR →</text>
-  <text x="${CX}" y="${CY + 32}" text-anchor="middle" font-size="12.5" fill="#d18a4a">ONE LOOP</text>
-  <text x="${CX}" y="${CY + 58}" text-anchor="middle" font-size="11.5" fill="#a39a89">your server · your town</text>
-  <text x="${CX}" y="${CY + 78}" text-anchor="middle" font-size="11.5" fill="#a39a89">your data never leaves</text>
+  <text x="${CX}" y="${CY - 20}" text-anchor="middle" font-family="Georgia, serif" font-size="26" fill="#211a0f" font-weight="600">Full Circle</text>
+  <text x="${CX}" y="${CY + 12}" text-anchor="middle" font-size="12.5" fill="#7d4e1f">EVERY CALL → EVERY DOLLAR →</text>
+  <text x="${CX}" y="${CY + 32}" text-anchor="middle" font-size="12.5" fill="#7d4e1f">ONE LOOP</text>
+  <text x="${CX}" y="${CY + 58}" text-anchor="middle" font-size="11.5" fill="#5a4b36">your server · your town</text>
+  <text x="${CX}" y="${CY + 78}" text-anchor="middle" font-size="11.5" fill="#5a4b36">your data never leaves</text>
 `;
 svg.appendChild(hub);
 
@@ -293,7 +293,7 @@ STEPS.forEach((step, i) => {
   const outer = document.createElementNS(SVG_NS, "rect");   // opaque backer
   outer.setAttribute("x", x - 34); outer.setAttribute("y", y - 34);
   outer.setAttribute("width", 68); outer.setAttribute("height", 68);
-  outer.setAttribute("rx", "14"); outer.setAttribute("fill", "#151311");
+  outer.setAttribute("rx", "14"); outer.setAttribute("fill", "#ffffff");
   g.appendChild(outer);
   const rect = document.createElementNS(SVG_NS, "rect");
   rect.setAttribute("x", x - 34); rect.setAttribute("y", y - 34);
@@ -308,7 +308,7 @@ STEPS.forEach((step, i) => {
   const badge = document.createElementNS(SVG_NS, "rect");
   badge.setAttribute("x", x - 10); badge.setAttribute("y", y - 42);
   badge.setAttribute("width", 20); badge.setAttribute("height", 15); badge.setAttribute("rx", "4");
-  badge.setAttribute("fill", "#241f1a"); badge.setAttribute("stroke", "#3a342c");
+  badge.setAttribute("fill", "#f3e7cb"); badge.setAttribute("stroke", "#d8c8a4");
   g.appendChild(badge);
   const bnum = document.createElementNS(SVG_NS, "text");
   bnum.setAttribute("x", x); bnum.setAttribute("y", y - 31);
@@ -336,13 +336,13 @@ STEPS.forEach((step, i) => {
   const title = document.createElementNS(SVG_NS, "text");
   title.setAttribute("x", tx); title.setAttribute("y", ty);
   title.setAttribute("text-anchor", anchor); title.setAttribute("font-size", "13.5");
-  title.setAttribute("fill", "#f3efe6"); title.setAttribute("font-weight", "600");
+  title.setAttribute("fill", "#211a0f"); title.setAttribute("font-weight", "600");
   title.textContent = step.t;
   g.appendChild(title);
   const sub = document.createElementNS(SVG_NS, "text");
   sub.setAttribute("x", tx); sub.setAttribute("y", ty + 16);
   sub.setAttribute("text-anchor", anchor); sub.setAttribute("font-size", "9.5");
-  sub.setAttribute("fill", "#a39a89");
+  sub.setAttribute("fill", "#5a4b36");
   sub.textContent = step.s;
   g.appendChild(sub);
 
@@ -353,7 +353,7 @@ STEPS.forEach((step, i) => {
 const arc = document.createElementNS(SVG_NS, "path");
 // gentle arc just inside the 12->1 gap
 arc.setAttribute("d", "M 500 135 A 365 365 0 0 1 860 470");
-arc.setAttribute("fill", "none"); arc.setAttribute("stroke", "#7fb069");
+arc.setAttribute("fill", "none"); arc.setAttribute("stroke", "#14754a");
 arc.setAttribute("stroke-width", "1.3"); arc.setAttribute("stroke-dasharray", "2 5");
 arc.setAttribute("stroke-opacity", ".8");
 svg.appendChild(arc);

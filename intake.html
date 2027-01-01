@@ -6,19 +6,22 @@
 <title>Getting Started — Client Questionnaire</title>
 <style>
   :root {
-    --bg: #141210; --card: #1c1917; --line: #332e2a;
-    --text: #f3efe6; --muted: #a39a89; --copper: #d18a4a; --ok: #7fb069; --bad: #c0504d;
+    --accent: #7d4e1f; --accent-hover: #6b4218; --accent-soft: #f0e3cd;
+    --bg: #e3d2b0; --card: #ffffff; --line: #d8c8a4; --line-strong: #bda982;
+    --text: #211a0f; --muted: #5a4b36;
+    --ok: #14754a; --ok-soft: #e6f4ec; --warn: #8f4b06; --warn-soft: #fdeeda;
+    --bad: #c0392b; --bad-soft: #fbe9e6;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { background: var(--bg); color: var(--text); font-family: system-ui, sans-serif; }
   .wrap { max-width: 760px; margin: 0 auto; padding: 34px 18px 60px; }
   header { text-align: center; margin-bottom: 30px; }
-  header .eyebrow { font-size: 11px; letter-spacing: 2.5px; text-transform: uppercase; color: var(--copper); }
+  header .eyebrow { font-size: 11px; letter-spacing: 2.5px; text-transform: uppercase; color: var(--accent); }
   header h1 { font-family: Georgia, serif; font-weight: 500; margin-top: 8px; font-size: 1.9rem; }
   header p { color: var(--muted); margin-top: 10px; font-size: 14px; }
 
   .sec { margin-top: 30px; }
-  .sec h2 { font-size: 15px; color: var(--copper); letter-spacing: 1px; text-transform: uppercase; margin-bottom: 12px; }
+  .sec h2 { font-size: 15px; color: var(--accent); letter-spacing: 1px; text-transform: uppercase; margin-bottom: 12px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
   .card + .card { margin-top: 12px; }
   label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 5px; }
@@ -33,18 +36,18 @@
     padding: 8px 12px; border-radius: 999px; border: 1px solid var(--line);
     background: var(--bg); color: var(--muted); font-size: 13px; cursor: pointer;
   }
-  .skills button.on { background: var(--copper); color: #fff; border-color: var(--copper); }
-  .tech { border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-top: 12px; background: #191614; }
+  .skills button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tech { border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-top: 12px; background: #f8f2e6; }
   .tech .t-head { display: flex; justify-content: space-between; align-items: center; }
   .tech .rm { background: none; border: 1px solid var(--line); color: var(--bad); border-radius: 8px; padding: 5px 10px; cursor: pointer; font-size: 12px; }
   .level { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
   .level span { font-size: 12.5px; color: var(--muted); }
-  .level input[type=range] { flex: 1; accent-color: var(--copper); }
-  .level output { font-weight: 700; color: var(--copper); width: 20px; text-align: center; }
+  .level input[type=range] { flex: 1; accent-color: var(--accent); }
+  .level output { font-weight: 700; color: var(--accent); width: 20px; text-align: center; }
   .addtech { margin-top: 12px; width: 100%; padding: 12px; border: 1px dashed var(--line);
     background: transparent; color: var(--muted); border-radius: 10px; cursor: pointer; font-size: 14px; }
   .submit { margin-top: 28px; width: 100%; padding: 16px; border: 0; border-radius: 12px;
-    background: var(--copper); color: #fff; font-size: 16px; font-weight: 700; cursor: pointer; }
+    background: var(--accent); color: #fff; font-size: 16px; font-weight: 700; cursor: pointer; }
   .msg { margin-top: 14px; text-align: center; font-size: 14px; min-height: 20px; }
   .msg.ok { color: var(--ok); } .msg.bad { color: var(--bad); }
 </style>
@@ -62,6 +65,18 @@
       <section class="sec">
         <h2>1 · Your business</h2>
         <div class="card">
+          <label>Type of business</label>
+          <select id="biz_type">
+            <option value="">Select one…</option>
+            <option value="plumbing_heating">Plumbing &amp; heating</option>
+            <option value="plumbing_gas">Plumbing &amp; gas fitting</option>
+            <option value="electrical">Electrical</option>
+            <option value="other">Other</option>
+          </select>
+          <div id="biz_type_other" style="display:none">
+            <label>Describe the type of business</label>
+            <input type="text" id="biz_type_desc" placeholder="e.g. Roofing, landscaping, general contracting">
+          </div>
           <label>Business name (as customers see it)</label>
           <input type="text" id="biz_name" required placeholder="e.g. Island Plumbing Co.">
           <div class="row">
@@ -158,6 +173,13 @@ const SKILLS = ["1 — Trainee", "2 — Apprentice", "3 — Journeyman", "4 — 
 /* service picker chips */
 const svcBox = document.getElementById("services");
 const chosenSvc = new Set();
+
+/* business-type dropdown: show description box only for "Other" */
+const bizType = document.getElementById("biz_type");
+const bizTypeOther = document.getElementById("biz_type_other");
+bizType.addEventListener("change", () => {
+  bizTypeOther.style.display = (bizType.value === "other") ? "" : "none";
+});
 SERVICES.forEach(s => {
   const b = document.createElement("button");
   b.type = "button"; b.textContent = s;
@@ -222,6 +244,8 @@ document.getElementById("intake").onsubmit = async (e) => {
     skill: +t.querySelector(".t-skill").value,
   })).filter(t => t.name);
   const payload = {
+      business_type: document.getElementById("biz_type").value,
+      business_type_desc: document.getElementById("biz_type_desc").value.trim(),
       business_name: document.getElementById("biz_name").value.trim(),
       legal_name: document.getElementById("legal_name").value.trim(),
       business_address: document.getElementById("biz_addr").value.trim(),
