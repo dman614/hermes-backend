@@ -1246,14 +1246,6 @@ async def owner_map_page():
     """Editable mind map of the wheel from the owner's perspective."""
     return FileResponse("ownermap.html")
 
-@app.get("/ops-map")
-async def ops_map_page():
-    """Live company snapshot mind map (owner session required)."""
-    resp = Response(content=_render_page("opsmap.html"), media_type="text/html")
-    resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
-    resp.headers["Pragma"] = "no-cache"
-    return resp
-
 @app.get("/intake")
 async def intake_page():
     """Client onboarding questionnaire (fills technicians + business settings)."""
