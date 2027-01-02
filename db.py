@@ -242,12 +242,16 @@ class Database:
     def list_jobs(self, limit: int = 50, status: str = "") -> list:
         if not self.available:
             return []
-        sql = "SELECT * FROM jobs"
+        sql = """
+            SELECT j.*, t.name AS technician_name
+            FROM jobs j
+            LEFT JOIN technicians t ON t.id = j.technician_id
+        """
         params = []
         if status:
-            sql += " WHERE status = %s"
+            sql += " WHERE j.status = %s"
             params.append(status)
-        sql += " ORDER BY created_at DESC LIMIT %s"
+        sql += " ORDER BY j.created_at DESC LIMIT %s"
         params.append(limit)
         with self.connect() as conn:
             rows = conn.execute(sql, params).fetchall()

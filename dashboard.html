@@ -419,6 +419,7 @@ async function load() {
         <span>🕐 ${formatTime(job.created_at)}</span>
         ${job.updated_at ? "<span>✏️ updated " + formatTime(job.updated_at) + "</span>" : ""}
         ${job.source ? "<span>📲 " + job.source + "</span>" : ""}
+        ${job.technician_name ? "<span>👷 " + job.technician_name + "</span>" : ""}
       </div>
       <div class="meta">${job.problem_description || ""}</div>
       <div class="actions" data-job="${job.id}"></div>`;
